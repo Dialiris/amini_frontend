@@ -1,0 +1,124 @@
+
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Amini — Мессенджер</title>
+    <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+
+    
+    <main id="app">
+
+        <section class="auth-container" id="auth-container">
+
+            <h1>Amini</h1>
+            <p>Мессенджер для общения</p>
+
+            <!-- Форма регистрации -->
+            <div class="auth-form" id="register-form">
+                <h2>Регистрация</h2>
+
+                <input type="text" id="register-display-name" placeholder="Отображаемое имя">
+                <input type="text" id="register-username" placeholder="Имя пользователя">
+                <input type="password" id="register-password" placeholder="Пароль">
+
+                <button id="register-button">Зарегистрироваться</button>
+
+                <p>Уже есть аккаунт? <a href="#" id="show-login">Войти</a></p>
+            </div>
+
+            <!-- Форма авторизации -->
+            <div class="auth-form hidden" id="login-form">
+
+                <h2>Вход</h2>
+
+                <input
+                    type="text"
+                    id="login-username"
+                    placeholder="Имя пользователя"
+                >
+
+                <input
+                    type="password"
+                    id="login-password"
+                    placeholder="Пароль"
+                >
+
+                <button id="login-button">
+                    Войти
+                </button>
+
+                <p>
+                    Нет аккаунта?
+                    <a href="#" id="show-register">Зарегистрироваться</a>
+                </p>
+
+            </div>
+
+        </section>
+        
+        <!-- Экран мессенджера -->
+        <section class="messenger hidden" id="messenger">
+
+            <!-- Боковая панель -->
+            <aside class="sidebar">
+
+                <h1>Amini</h1>
+
+                <div class="account-info">
+                    <p>Текущий пользователь:</p>
+                    <strong id="current-user">Alice</strong>
+                </div>
+
+                <button class="logout-button" id="logout-button">
+                    Выход
+                </button>
+
+                <h3>Пользователи</h3>
+
+                <div class="users-list" id="users-list">
+                    <!-- Список пользователей будет формироваться через JavaScript -->
+                </div>
+
+            </aside>
+
+            <!-- Область переписки -->
+            <div class="chat hidden" id="chat-window">
+
+                <header class="chat-header">
+                    <div class="avatar">B</div>
+                    <div>
+                        <strong id="chat-name">Bob</strong>
+                        <p>Тестовый пользователь</p>
+                    </div>
+                </header>
+
+                <div class="messages" id="messages">
+                    <!-- Здесь будут появляться сообщения -->
+                </div>
+
+                <form class="message-form" id="message-form">
+                    <input
+                        type="text"
+                        id="message-input"
+                        placeholder="Введите сообщение..."
+                        autocomplete="off"
+                    >
+
+                    <button type="submit">Отправить</button>
+                </form>
+
+            </div>
+
+        </section>
+
+    </main>
+
+    <script src="js/modules/users.js"></script>
+    <script src="js/modules/auth.js"></script>
+    <script src="js/modules/chat.js"></script>
+</body>
+</html>

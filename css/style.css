@@ -1,0 +1,376 @@
+
+* {
+    box-sizing: border-box;
+}
+
+body {
+    margin: 0;
+    font-family: Arial, sans-serif;
+    background: #f3f4f8;
+    color: #252538;
+}
+
+#app {
+    min-height: 100vh;
+    display: flex;
+    justify-content: center;
+    align-items: center;
+}
+
+.auth-container {
+    width: 100%;
+    max-width: 400px;
+    padding: 35px;
+    background: white;
+    border-radius: 16px;
+    text-align: center;
+    box-shadow: 0 5px 25px rgba(0, 0, 0, 0.08);
+}
+
+.auth-container h1 {
+    color: #6654c8;
+    font-size: 36px;
+    margin-bottom: 5px;
+}
+
+.auth-container > p {
+    color: #888;
+    margin-bottom: 30px;
+}
+
+.auth-form {
+    display: flex;
+    flex-direction: column;
+    gap: 15px;
+}
+
+.auth-form h2 {
+    margin-bottom: 10px;
+}
+
+.auth-form input {
+    padding: 13px;
+    border: 1px solid #ddd;
+    border-radius: 8px;
+    font-size: 15px;
+}
+
+.auth-form button {
+    padding: 13px;
+    border: none;
+    border-radius: 8px;
+    background: #6654c8;
+    color: white;
+    font-size: 15px;
+    cursor: pointer;
+}
+
+.auth-form button:hover {
+    background: #5140ad;
+}
+
+.auth-form a {
+    color: #6654c8;
+    text-decoration: none;
+}
+
+.hidden {
+    display: none;
+}
+
+
+/* Окно мессенджера */
+
+.messenger {
+    display: flex;
+    width: calc(100% - 40px);
+    height: calc(100vh - 40px);
+    margin: 20px;
+    box-sizing: border-box;
+    background: white;
+    border-radius: 14px;
+    overflow: hidden;
+}
+
+.sidebar {
+    width: 280px;
+    padding: 25px;
+    background: #f8f7fc;
+    border-right: 1px solid #eee;
+}
+
+.sidebar h1 {
+    color: #6654c8;
+    margin-top: 0;
+}
+
+.account-info {
+    padding: 12px;
+    background: white;
+    border-radius: 8px;
+    margin-bottom: 25px;
+}
+
+.account-info p {
+    color: #888;
+    font-size: 13px;
+    margin-top: 0;
+}
+
+.sidebar h3 {
+    font-size: 14px;
+    color: #888;
+    margin-top: 25px;
+}
+
+.account-button {
+    display: block;
+    width: 100%;
+    padding: 12px;
+    margin-bottom: 8px;
+    border: none;
+    border-radius: 8px;
+    background: transparent;
+    text-align: left;
+    cursor: pointer;
+}
+
+.account-button.active {
+    background: #e9e5fc;
+    color: #6654c8;
+}
+
+.contact {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 12px;
+    border-radius: 8px;
+}
+
+.contact.active {
+    background: #e9e5fc;
+}
+
+.avatar {
+    width: 38px;
+    height: 38px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+    border-radius: 50%;
+    background: #6654c8;
+    color: white;
+    font-weight: bold;
+}
+
+.chat {
+    display: flex;
+    flex: 1;
+    min-width: 0;
+    flex-direction: column;
+}
+
+.chat-header {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 18px 25px;
+    border-bottom: 1px solid #eee;
+}
+
+.chat-header p {
+    margin: 5px 0 0;
+    color: #888;
+    font-size: 13px;
+}
+
+.messages {
+    flex: 1;
+    padding: 25px;
+    overflow-y: auto;
+}
+
+.message-form {
+    display: flex;
+    gap: 12px;
+    padding: 18px;
+    border-top: 1px solid #eee;
+}
+
+.message-form input {
+    flex: 1;
+    min-width: 0;
+    padding: 13px;
+    border: 1px solid #ddd;
+    border-radius: 8px;
+    font-size: 15px;
+}
+
+.message-form button {
+    padding: 13px 20px;
+    border: none;
+    border-radius: 8px;
+    background: #6654c8;
+    color: white;
+    cursor: pointer;
+}
+
+.message-form button:hover {
+    background: #5140ad;
+}
+
+.sidebar {
+    position: relative;
+}
+
+.logout-button {
+    position: absolute;
+    bottom: 20px;
+    left: 25px;
+
+    width: calc(100% - 50px);
+    padding: 11px;
+
+    border: 1px solid #ded9ed;
+    border-radius: 9px;
+
+    background: white;
+    color: #6654c8;
+    font-size: 14px;
+    cursor: pointer;
+
+    transition: 0.2s;
+}
+
+.logout-button:hover {
+    background: #f5f2ff;
+    border-color: #b9afe8;
+}
+
+/* Скрытие экранов */
+
+.hidden {
+    display: none;
+}
+
+/* Центрирование мессенджера */
+
+#app {
+    padding: 20px;
+}
+
+body:has(.messenger:not(.hidden)) #app {
+    min-height: 100vh;
+    height: 100vh;
+    padding: 0;
+    box-sizing: border-box;
+}
+
+body:has(.messenger:not(.hidden)) {
+    overflow: hidden;
+}
+
+
+/* Сообщения */
+
+.message {
+    max-width: 65%;
+    width: fit-content;
+    padding: 12px 16px;
+    margin-bottom: 14px;
+    border-radius: 12px;
+    overflow-wrap: anywhere;
+}
+
+.my-message {
+    margin-left: auto;
+    background: #6654c8;
+    color: white;
+    border-bottom-right-radius: 3px;
+}
+
+.other-message {
+    margin-right: auto;
+    background: #f0eef7;
+    color: #252538;
+    border-bottom-left-radius: 3px;
+}
+
+.message-sender {
+    font-size: 12px;
+    font-weight: bold;
+    margin-bottom: 6px;
+}
+
+.message-time {
+    font-size: 11px;
+    margin-top: 6px;
+    text-align: right;
+    opacity: 0.7;
+}
+
+.users-list .contact {
+    cursor: pointer;
+    transition: background 0.2s;
+}
+
+.users-list .contact:hover {
+    background: #f0eef7;
+}
+
+/* Информация о пользователе в списке */
+.contact-info {
+    display: flex;
+    flex-direction: column;
+    flex: 1;
+    min-width: 0;
+    gap: 5px;
+}
+
+.contact-top {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+}
+
+.contact-top strong {
+    font-size: 14px;
+}
+
+.online-indicator {
+    font-size: 11px;
+    color: #35a56a;
+    white-space: nowrap;
+}
+
+.last-message {
+    font-size: 12px;
+    color: #888;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.chat.hidden {
+    display: none;
+}
+
+.message-time {
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 5px;
+}
+
+.message-status {
+    font-size: 14px;
+    color: #b9b9c7;
+    font-weight: bold;
+}
+
+.message-status.read {
+    color: #65b8ff;
+}
