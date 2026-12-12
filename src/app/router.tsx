@@ -1,4 +1,7 @@
+
 import { Navigate, createBrowserRouter } from 'react-router-dom'
+
+import { ProtectedRoute } from './router/ProtectedRoute'
 
 import LoginPage from '../pages/LoginPage/LoginPage'
 import RegisterPage from '../pages/RegisterPage/RegisterPage'
@@ -20,16 +23,21 @@ export const router = createBrowserRouter([
     element: <RegisterPage />,
   },
   {
-    path: '/messenger',
-    element: <MessengerPage />,
-  },
-  {
-    path: '/settings',
-    element: <SettingsPage />,
-  },
-  {
-    path: '/devices',
-    element: <DevicesPage />,
+    element: <ProtectedRoute />,
+    children: [
+      {
+        path: '/messenger',
+        element: <MessengerPage />,
+      },
+      {
+        path: '/settings',
+        element: <SettingsPage />,
+      },
+      {
+        path: '/devices',
+        element: <DevicesPage />,
+      },
+    ],
   },
   {
     path: '*',

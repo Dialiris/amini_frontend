@@ -3,12 +3,13 @@ import { useState, type FormEvent } from 'react'
 import { Link, useLocation, useNavigate } from 'react-router-dom'
 
 import { loginUser } from '../../features/auth/api/login'
-import { setSession } from '../../features/auth/model/session'
+import { useAuth } from '../../app/providers/auth-context'
 import { ApiError } from '../../services/api/api-error'
 
 function LoginPage() {
   const navigate = useNavigate()
   const location = useLocation()
+  const { authenticate } = useAuth()
 
   const [username, setUsername] = useState(
     location.state?.username ?? '',
@@ -41,7 +42,7 @@ function LoginPage() {
         password,
       )
 
-      setSession({
+      authenticate({
         accessToken: response.access_token,
         deviceId: response.device_id,
         user: response.user,

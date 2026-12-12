@@ -1,10 +1,10 @@
 
 import type { AuthUser } from '../types/login'
 
-interface AuthSession {
+export interface AuthSession {
   accessToken: string
-  deviceId: string
-  user: AuthUser
+  deviceId?: string
+  user?: AuthUser
 }
 
 let currentSession: AuthSession | null = null
