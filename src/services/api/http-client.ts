@@ -33,10 +33,20 @@ async function request<T>(
   }
 
   const controller = new AbortController()
-  const timeoutId = setTimeout(() => controller.abort(), timeout)
+  let isTimeout = false
+
+  const timeoutId = setTimeout(() => {
+    isTimeout = true
+    controller.abort()
+  }, timeout)
 
   const abortRequest = () => controller.abort()
-  signal?.addEventListener('abort', abortRequest)
+
+  if (signal?.aborted) {
+    controller.abort()
+  } else {
+    signal?.addEventListener('abort', abortRequest, { once: true })
+  }
 
   try {
     const response = await fetch(`${API_CONFIG.baseUrl}${path}`, {
@@ -51,16 +61,28 @@ async function request<T>(
       signal: controller.signal,
     })
 
-    if (response.status === 204) {
-      return undefined as T
-    }
+    const responseText = await response.text()
 
-    const responseBody: unknown = await response.json().catch(() => null)
+    let responseBody: unknown = null
+
+    if (responseText) {
+      try {
+        responseBody = JSON.parse(responseText)
+      } catch {
+        responseBody = responseText
+      }
+    }
 
     if (!response.ok) {
       const errorResponse = responseBody as ApiErrorResponse | null
 
-      if (errorResponse?.error?.code && errorResponse.error.message) {
+      if (
+        errorResponse &&
+        typeof errorResponse === 'object' &&
+        'error' in errorResponse &&
+        errorResponse.error?.code &&
+        errorResponse.error?.message
+      ) {
         throw new ApiError(response.status, errorResponse.error)
       }
 
@@ -77,9 +99,15 @@ async function request<T>(
     }
 
     if (controller.signal.aborted) {
-      throw new Error('Запрос был отменён или превышено время ожидания',
-      { cause: error }
-      )
+      if (isTimeout) {
+        throw new Error('Время ожидания ответа сервера истекло', {
+          cause: error,
+        })
+      }
+
+      throw new Error('Запрос был отменён', {
+        cause: error,
+      })
     }
 
     throw new Error('Не удалось связаться с сервером', {
