@@ -1,0 +1,133 @@
+
+.devices-section {
+  width: 100%;
+  max-width: 440px;
+  margin: 28px auto 0;
+  text-align: left;
+}
+
+.devices-section__header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 14px;
+}
+
+.devices-section__header h3 {
+  margin: 0;
+  font-size: 18px;
+}
+
+.devices-section__refresh {
+  padding: 7px 12px;
+  border: 1px solid var(--color-border, #dedede);
+  border-radius: 8px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  font-size: 13px;
+  cursor: pointer;
+}
+
+.devices-section__refresh:hover {
+  background: var(--color-surface-hover, #f3f3f3);
+}
+
+.devices-section__refresh:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.devices-section__list {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.devices-section__item {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 16px;
+  border: 1px solid var(--color-border, #dedede);
+  border-radius: 12px;
+}
+
+.devices-section__info {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  min-width: 0;
+  color: var(--color-text-secondary, #777);
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+
+.devices-section__name {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  color: inherit;
+  font-size: 14px;
+}
+
+.devices-section__name strong {
+  color: var(--color-text, #222);
+}
+
+.devices-section__current {
+  padding: 3px 7px;
+  border-radius: 6px;
+  background: var(--color-surface-hover, #f3f3f3);
+  font-size: 11px;
+}
+
+.devices-section__delete {
+  flex-shrink: 0;
+  padding: 7px 10px;
+  border: 1px solid #d88b8b;
+  border-radius: 8px;
+  background: transparent;
+  color: #c34d4d;
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.devices-section__delete:hover {
+  background: #fff0f0;
+}
+
+.devices-section__delete:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.devices-section__message,
+.devices-section__error {
+  padding: 12px;
+  border-radius: 10px;
+  font-size: 13px;
+}
+
+.devices-section__message {
+  color: var(--color-text-secondary, #777);
+}
+
+.devices-section__error {
+  color: #c34d4d;
+  background: #fff0f0;
+}
+
+@media (max-width: 480px) {
+  .devices-section__item {
+    flex-direction: column;
+  }
+
+  .devices-section__delete {
+    align-self: flex-start;
+  }
+}

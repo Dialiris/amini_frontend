@@ -3,12 +3,14 @@ import {
   useCallback,
   useEffect,
   useMemo,
+  useRef,
   useState,
   type ReactNode,
 } from 'react'
 
 import { refreshAccessToken } from '../../features/auth/api/refresh'
 import { logoutUser } from '../../features/auth/api/logout'
+import { syncAndStoreAllEvents } from '../../features/messenger/api/sync'
 import {
   clearSession,
   getAccessToken,
@@ -17,6 +19,7 @@ import {
   type AuthSession,
 } from '../../features/auth/model/session'
 import { ApiError } from '../../services/api/api-error'
+import { WebSocketClient } from '../../services/websocket/websocket-client'
 
 import {
   AuthContext,
@@ -28,10 +31,8 @@ interface AuthProviderProps {
 }
 
 export function AuthProvider({ children }: AuthProviderProps) {
-  const [status, setStatus] = useState<AuthStatus>(() =>
-    getCurrentSession() ? 'authenticated' : 'loading',
-  )
-
+  const [status, setStatus] = useState<AuthStatus>('loading')
+  const syncPromise = useRef<Promise<void> | null>(null)
   const authenticate = useCallback((session: AuthSession) => {
     setSession(session)
     setStatus('authenticated')
@@ -55,6 +56,7 @@ export function AuthProvider({ children }: AuthProviderProps) {
     setStatus('unauthenticated')
   }, [])
 
+  // Восстановление сессии после перезагрузки приложения.
   useEffect(() => {
     let isActive = true
 
@@ -92,6 +94,161 @@ export function AuthProvider({ children }: AuthProviderProps) {
       isActive = false
     }
   }, [])
+
+  // Подключение WebSocket после авторизации.
+  useEffect(() => {
+    if (status !== 'authenticated') return
+
+    let isActive = true
+
+    const client = new WebSocketClient({
+      
+      
+onAuthenticated: async (payload) => {
+  const session = getCurrentSession()
+
+  if (!session || !isActive) return
+
+  if (
+    (session.user && session.user.id !== payload.user_id) ||
+    (session.deviceId && session.deviceId !== payload.device_id)
+  ) {
+    console.error('WebSocket подтвердил другую пользовательскую сессию')
+    unauthenticate()
+    return
+  }
+
+  // Сохраняем идентификатор устройства, подтверждённый сервером.
+  setSession({
+    ...session,
+    deviceId: payload.device_id,
+  })
+
+  const accessToken = getAccessToken()
+
+  if (!accessToken || !isActive) return
+
+  if (syncPromise.current) {
+    return syncPromise.current
+  }
+
+  const syncTask = (async () => {
+    try {
+      const result = await syncAndStoreAllEvents({
+        userId: payload.user_id,
+        deviceId: payload.device_id,
+        accessToken,
+      })
+
+      if (!isActive) return
+
+      if (result.events.length > 0) {
+        window.dispatchEvent(
+          new CustomEvent('amini:sync-events', {
+            detail: result.events,
+          }),
+        )
+      }
+
+      // Сигнал запуска обработки всей сохранённой очереди.
+      window.dispatchEvent(
+        new CustomEvent('amini:sync-ready', {
+          detail: {
+            userId: payload.user_id,
+            deviceId: payload.device_id,
+          },
+        }),
+      )
+    } catch (error) {
+      console.error('Ошибка синхронизации событий:', error)
+
+      if (isActive) {
+        window.dispatchEvent(
+          new CustomEvent('amini:sync-error', {
+            detail: error,
+          }),
+        )
+      }
+    }
+  })()
+
+  syncPromise.current = syncTask
+
+  try {
+    await syncTask
+  } finally {
+    if (syncPromise.current === syncTask) {
+      syncPromise.current = null
+    }
+  }
+},
+
+
+      onMessage: (event) => {
+        if (!isActive) return
+
+        window.dispatchEvent(
+          new CustomEvent('amini:websocket-event', {
+            detail: event,
+          }),
+        )
+      },
+
+      onPresence: (payload) => {
+        if (!isActive) return
+
+        window.dispatchEvent(
+          new CustomEvent('amini:presence', {
+            detail: payload,
+          }),
+        )
+      },
+
+      onOnlineList: (payload) => {
+        if (!isActive) return
+
+        window.dispatchEvent(
+          new CustomEvent('amini:online-list', {
+            detail: payload,
+          }),
+        )
+      },
+
+      onAuthenticationError: (error) => {
+        console.error('Ошибка авторизации WebSocket:', error)
+
+        if (
+          error instanceof ApiError &&
+          (error.status === 401 || error.status === 403)
+        ) {
+          unauthenticate()
+        }
+      },
+
+      onClose: (event) => {
+        if (!isActive) return
+
+        if ([4401, 4403].includes(event.code)) {
+          unauthenticate()
+        }
+      },
+
+      onError: () => {
+        console.error('Ошибка WebSocket-соединения')
+      },
+    })
+
+    try {
+      client.connect()
+    } catch (error) {
+      console.error('Не удалось подключить WebSocket:', error)
+    }
+
+    return () => {
+      isActive = false
+      client.close()
+    }
+  }, [status, unauthenticate])
 
   const value = useMemo(
     () => ({

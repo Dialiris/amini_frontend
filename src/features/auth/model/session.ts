@@ -7,9 +7,23 @@ export interface AuthSession {
   user?: AuthUser
 }
 
+interface StoredDevice {
+  userId: string
+  username: string
+  deviceId: string
+}
+
+type StoredDevices = Record<string, StoredDevice>
+
 const USER_STORAGE_KEY = 'amini_user'
+const DEVICE_STORAGE_KEY = 'amini_device'
+const DEVICES_STORAGE_KEY = 'amini_devices'
 
 let currentSession: AuthSession | null = null
+
+function normalizeUsername(username: string): string {
+  return username.trim().toLowerCase()
+}
 
 function getStoredUser(): AuthUser | undefined {
   try {
@@ -40,6 +54,90 @@ function getStoredUser(): AuthUser | undefined {
   }
 }
 
+function getStoredDevices(): StoredDevices {
+  try {
+    const storedDevices = localStorage.getItem(DEVICES_STORAGE_KEY)
+
+    if (!storedDevices) {
+      return {}
+    }
+
+    const devices: unknown = JSON.parse(storedDevices)
+
+    if (typeof devices === 'object' && devices !== null && !Array.isArray(devices)) {
+      return devices as StoredDevices
+    }
+
+    return {}
+  } catch {
+    return {}
+  }
+}
+
+function saveStoredDevices(devices: StoredDevices): void {
+  localStorage.setItem(DEVICES_STORAGE_KEY, JSON.stringify(devices))
+}
+
+function migrateLegacyDevice(): void {
+  const devices = getStoredDevices()
+
+  try {
+    const storedDevice = localStorage.getItem(DEVICE_STORAGE_KEY)
+
+    if (!storedDevice) {
+      return
+    }
+
+    const device: unknown = JSON.parse(storedDevice)
+
+    if (
+      typeof device === 'object' &&
+      device !== null &&
+      'userId' in device &&
+      'username' in device &&
+      'deviceId' in device &&
+      typeof device.userId === 'string' &&
+      typeof device.username === 'string' &&
+      typeof device.deviceId === 'string'
+    ) {
+      const key = normalizeUsername(device.username)
+
+      if (!devices[key]) {
+        devices[key] = {
+          userId: device.userId,
+          username: device.username,
+          deviceId: device.deviceId,
+        }
+
+        saveStoredDevices(devices)
+      }
+    }
+  } catch {
+    // Повреждённая старая запись не должна мешать авторизации.
+  }
+}
+
+export function getRememberedDeviceId(
+  username: string,
+): string | null {
+  migrateLegacyDevice()
+
+  const devices = getStoredDevices()
+  const key = normalizeUsername(username)
+
+  const device = devices[key]
+
+  if (
+    device &&
+    typeof device.deviceId === 'string' &&
+    device.deviceId.length > 0
+  ) {
+    return device.deviceId
+  }
+
+  return null
+}
+
 export function setSession(session: AuthSession): void {
   currentSession = session
 
@@ -48,6 +146,21 @@ export function setSession(session: AuthSession): void {
       USER_STORAGE_KEY,
       JSON.stringify(session.user),
     )
+  }
+
+  if (session.user && session.deviceId) {
+    migrateLegacyDevice()
+
+    const devices = getStoredDevices()
+    const key = normalizeUsername(session.user.username)
+
+    devices[key] = {
+      userId: session.user.id,
+      username: session.user.username,
+      deviceId: session.deviceId,
+    }
+
+    saveStoredDevices(devices)
   }
 }
 

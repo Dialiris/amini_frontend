@@ -123,7 +123,10 @@ function Sidebar({
 
       <div className="sidebar__search">
         <input
+          id="messenger-search"
+          name="messengerSearch"
           type="search"
+          autoComplete="off"
           placeholder={
             activeTab === 'chats'
               ? 'Поиск по чатам'

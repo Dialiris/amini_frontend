@@ -3,9 +3,15 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 
 import { getChats } from '../api/get-chats'
 import { getUsers } from '../api/get-users'
+import { processPendingSyncEvents } from '../services/sync-event-processor'
 
 import type { Chat } from '../types/chat'
 import type { MessengerUser } from '../types/user'
+import type {
+  OnlineListPayload,
+  PresencePayload,
+} from '../../../services/websocket/websocket-types'
+import type { StoredSyncEvent } from '../../../services/storage/sync-events'
 
 interface MessengerData {
   chats: Chat[]
@@ -17,6 +23,37 @@ interface MessengerData {
   searchUsers: (query: string) => Promise<void>
 }
 
+interface SyncReadyPayload {
+  userId: string
+  deviceId: string
+}
+
+interface UnreadUpdatePayload {
+  chat_id: string
+  count: number
+}
+
+function parseUnreadUpdate(
+  payload: unknown,
+): UnreadUpdatePayload | null {
+  if (
+    typeof payload !== 'object' ||
+    payload === null ||
+    !('chat_id' in payload) ||
+    !('count' in payload) ||
+    typeof payload.chat_id !== 'string' ||
+    !Number.isSafeInteger(payload.count) ||
+    (payload.count as number) < 0
+  ) {
+    return null
+  }
+
+  return {
+    chat_id: payload.chat_id,
+    count: payload.count as number,
+  }
+}
+
 export function useMessengerData(): MessengerData {
   const [chats, setChats] = useState<Chat[]>([])
   const [users, setUsers] = useState<MessengerUser[]>([])
@@ -26,6 +63,7 @@ export function useMessengerData(): MessengerData {
   const [usersError, setUsersError] = useState('')
 
   const searchRequestId = useRef(0)
+  const onlineUserIds = useRef<Set<string>>(new Set())
 
   const searchUsers = useCallback(async (query: string) => {
     const requestId = ++searchRequestId.current
@@ -41,7 +79,12 @@ export function useMessengerData(): MessengerData {
 
       if (requestId !== searchRequestId.current) return
 
-      setUsers(response.items)
+      setUsers(
+        response.items.map((user) => ({
+          ...user,
+          online: onlineUserIds.current.has(user.id),
+        })),
+      )
     } catch (requestError) {
       if (requestId !== searchRequestId.current) return
 
@@ -82,12 +125,134 @@ export function useMessengerData(): MessengerData {
       }
     }
 
+    function applyUnreadUpdate(payload: unknown): void {
+      const update = parseUnreadUpdate(payload)
+
+      if (!update) {
+        throw new Error('Некорректное событие unread_update')
+      }
+
+      setChats((currentChats) =>
+        currentChats.map((chat) =>
+          chat.id === update.chat_id
+            ? { ...chat, unread_count: update.count }
+            : chat,
+        ),
+      )
+    }
+
+    async function applyGroupUpdated(): Promise<void> {
+      const response = await getChats()
+
+      if (isActive) {
+        setChats(response.items)
+      }
+    }
+
+    const syncHandlers = {
+      unread_update: async (event: StoredSyncEvent) => {
+        applyUnreadUpdate(event.payload)
+      },
+      group_updated: async () => {
+        await applyGroupUpdated()
+      },
+    }
+
+    function handleOnlineList(event: Event) {
+      const customEvent = event as CustomEvent<OnlineListPayload>
+      const onlineIds = new Set(customEvent.detail.user_ids)
+
+      onlineUserIds.current = onlineIds
+
+      setUsers((currentUsers) =>
+        currentUsers.map((user) => ({
+          ...user,
+          online: onlineIds.has(user.id),
+        })),
+      )
+    }
+
+    function handlePresence(event: Event) {
+      const customEvent = event as CustomEvent<PresencePayload>
+      const { user_id, online } = customEvent.detail
+
+      if (online) {
+        onlineUserIds.current.add(user_id)
+      } else {
+        onlineUserIds.current.delete(user_id)
+      }
+
+      setUsers((currentUsers) =>
+        currentUsers.map((user) =>
+          user.id === user_id
+            ? { ...user, online }
+            : user,
+        ),
+      )
+    }
+
+    function handleWebSocketEvent(event: Event) {
+      const customEvent = event as CustomEvent<{
+        type: string
+        payload?: unknown
+      }>
+
+      if (customEvent.detail.type === 'unread_update') {
+        try {
+          applyUnreadUpdate(customEvent.detail.payload)
+        } catch (error) {
+          console.error('Ошибка обработки unread_update:', error)
+        }
+      }
+
+      if (customEvent.detail.type === 'group_updated') {
+        void applyGroupUpdated().catch((error) => {
+          console.error(
+            'Не удалось обновить чаты после изменения группы:',
+            error,
+          )
+        })
+      }
+    }
+
+    function handleSyncReady(event: Event) {
+      const customEvent = event as CustomEvent<SyncReadyPayload>
+      const { userId, deviceId } = customEvent.detail
+
+      if (
+        typeof userId !== 'string' ||
+        typeof deviceId !== 'string' ||
+        !userId ||
+        !deviceId
+      ) {
+        return
+      }
+
+      void processPendingSyncEvents({
+        userId,
+        deviceId,
+        handlers: syncHandlers,
+      }).catch((error) => {
+        console.error('Ошибка обработки очереди синхронизации:', error)
+      })
+    }
+
+    window.addEventListener('amini:online-list', handleOnlineList)
+    window.addEventListener('amini:presence', handlePresence)
+    window.addEventListener('amini:websocket-event', handleWebSocketEvent)
+    window.addEventListener('amini:sync-ready', handleSyncReady)
+
     void loadChats()
     void Promise.resolve().then(() => searchUsers(''))
 
     return () => {
       isActive = false
       searchRequestId.current += 1
+
+      window.removeEventListener('amini:online-list', handleOnlineList)
+      window.removeEventListener('amini:presence', handlePresence)
+      window.removeEventListener('amini:websocket-event', handleWebSocketEvent)
+      window.removeEventListener('amini:sync-ready', handleSyncReady)
     }
   }, [searchUsers])
 

@@ -140,6 +140,8 @@ function RegisterPage() {
         <div>
           <label>
             <input
+              id="consent"
+              name="consent"
               type="checkbox"
               checked={consentAccepted}
               onChange={(event) => {

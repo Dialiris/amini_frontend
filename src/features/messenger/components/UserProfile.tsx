@@ -1,6 +1,8 @@
 
 import type { MessengerUser } from '../types/user'
 
+import DevicesSection from './DevicesSection'
+
 import './UserProfile.css'
 
 interface UserProfileProps {
@@ -35,6 +37,7 @@ function UserProfile({
           <span className="user-profile__back-arrow">←</span>
           <span className="user-profile__close-icon">×</span>
         </button>
+
         <h2>Профиль</h2>
       </header>
 
@@ -76,6 +79,8 @@ function UserProfile({
             <span className="user-profile__value">{registrationDate}</span>
           </div>
         </div>
+
+        {isCurrentUser && <DevicesSection />}
       </div>
     </section>
   )
