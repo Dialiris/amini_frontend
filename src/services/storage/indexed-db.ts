@@ -1,9 +1,11 @@
 
 const DB_NAME = 'amini-db'
-const DB_VERSION = 2
+const DB_VERSION = 4
 
 const SYNC_STORE = 'sync-cursors'
 const SYNC_EVENTS_STORE = 'sync-events'
+const CRYPTO_KEYS_STORE = 'crypto-keys'
+const TRUSTED_KEYS_STORE = 'trusted-keys'
 
 let databasePromise: Promise<IDBDatabase> | null = null
 
@@ -26,6 +28,16 @@ export function openDatabase(): Promise<IDBDatabase> {
         database.createObjectStore(SYNC_EVENTS_STORE, {
           keyPath: 'key',
         })
+      }
+
+      if (!database.objectStoreNames.contains(CRYPTO_KEYS_STORE)) {
+        database.createObjectStore(CRYPTO_KEYS_STORE, {
+          keyPath: 'key',
+        })
+      }
+
+      if (!database.objectStoreNames.contains(TRUSTED_KEYS_STORE)) {
+        database.createObjectStore(TRUSTED_KEYS_STORE, { keyPath: 'key' })
       }
     }
 

@@ -20,11 +20,9 @@ import {
 } from '../../features/auth/model/session'
 import { ApiError } from '../../services/api/api-error'
 import { WebSocketClient } from '../../services/websocket/websocket-client'
+import { setupDeviceEncryption } from '../../features/messenger/api/device-key-setup'
 
-import {
-  AuthContext,
-  type AuthStatus,
-} from './auth-context'
+import {AuthContext, type AuthStatus} from './auth-context'
 
 interface AuthProviderProps {
   children: ReactNode
@@ -127,6 +125,26 @@ onAuthenticated: async (payload) => {
   const accessToken = getAccessToken()
 
   if (!accessToken || !isActive) return
+
+  try {
+    await setupDeviceEncryption({
+      userId: payload.user_id,
+      deviceId: payload.device_id,
+      accessToken,
+    })
+  } catch (error) {
+    console.error('Ошибка настройки шифрования устройства:', error)
+
+    window.dispatchEvent(
+      new CustomEvent('amini:crypto-setup-error', {
+        detail: error,
+      }),
+    )
+
+    return
+  }
+
+  if (!isActive) return
 
   if (syncPromise.current) {
     return syncPromise.current
