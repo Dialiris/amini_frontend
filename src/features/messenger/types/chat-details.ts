@@ -4,6 +4,10 @@ import type { ChatType } from './chat'
 export interface ChatMember {
   user_id: string
   role: string
+  joined_at: number
+  visible_from_seq: number
+  last_read_seq: number
+  notifications_muted: boolean
 }
 
 export interface ChatDetails {

@@ -27,7 +27,7 @@ function normalizeUsername(username: string): string {
 
 function getStoredUser(): AuthUser | undefined {
   try {
-    const storedUser = localStorage.getItem(USER_STORAGE_KEY)
+    const storedUser = sessionStorage.getItem(USER_STORAGE_KEY)
 
     if (!storedUser) {
       return undefined
@@ -64,7 +64,11 @@ function getStoredDevices(): StoredDevices {
 
     const devices: unknown = JSON.parse(storedDevices)
 
-    if (typeof devices === 'object' && devices !== null && !Array.isArray(devices)) {
+    if (
+      typeof devices === 'object' &&
+      devices !== null &&
+      !Array.isArray(devices)
+    ) {
       return devices as StoredDevices
     }
 
@@ -75,7 +79,10 @@ function getStoredDevices(): StoredDevices {
 }
 
 function saveStoredDevices(devices: StoredDevices): void {
-  localStorage.setItem(DEVICES_STORAGE_KEY, JSON.stringify(devices))
+  localStorage.setItem(
+    DEVICES_STORAGE_KEY,
+    JSON.stringify(devices),
+  )
 }
 
 function migrateLegacyDevice(): void {
@@ -124,7 +131,6 @@ export function getRememberedDeviceId(
 
   const devices = getStoredDevices()
   const key = normalizeUsername(username)
-
   const device = devices[key]
 
   if (
@@ -142,7 +148,7 @@ export function setSession(session: AuthSession): void {
   currentSession = session
 
   if (session.user) {
-    localStorage.setItem(
+    sessionStorage.setItem(
       USER_STORAGE_KEY,
       JSON.stringify(session.user),
     )
@@ -181,5 +187,5 @@ export function getCurrentSession(): AuthSession | null {
 
 export function clearSession(): void {
   currentSession = null
-  localStorage.removeItem(USER_STORAGE_KEY)
+  sessionStorage.removeItem(USER_STORAGE_KEY)
 }

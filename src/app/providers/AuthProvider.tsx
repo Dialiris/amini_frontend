@@ -1,4 +1,5 @@
 
+import { setActiveWebSocketClient } from '../../services/websocket/websocket-instance'
 import {
   useCallback,
   useEffect,
@@ -8,6 +9,7 @@ import {
   type ReactNode,
 } from 'react'
 
+import { retryPendingMessages } from '../../features/messenger/api/retry-pending-messages'
 import { refreshAccessToken } from '../../features/auth/api/refresh'
 import { logoutUser } from '../../features/auth/api/logout'
 import { syncAndStoreAllEvents } from '../../features/messenger/api/sync'
@@ -22,7 +24,7 @@ import { ApiError } from '../../services/api/api-error'
 import { WebSocketClient } from '../../services/websocket/websocket-client'
 import { setupDeviceEncryption } from '../../features/messenger/api/device-key-setup'
 
-import {AuthContext, type AuthStatus} from './auth-context'
+import { AuthContext, type AuthStatus } from './auth-context'
 
 interface AuthProviderProps {
   children: ReactNode
@@ -31,6 +33,7 @@ interface AuthProviderProps {
 export function AuthProvider({ children }: AuthProviderProps) {
   const [status, setStatus] = useState<AuthStatus>('loading')
   const syncPromise = useRef<Promise<void> | null>(null)
+
   const authenticate = useCallback((session: AuthSession) => {
     setSession(session)
     setStatus('authenticated')
@@ -100,107 +103,129 @@ export function AuthProvider({ children }: AuthProviderProps) {
     let isActive = true
 
     const client = new WebSocketClient({
-      
-      
-onAuthenticated: async (payload) => {
-  const session = getCurrentSession()
+      onAuthenticated: async (payload) => {
+        const session = getCurrentSession()
 
-  if (!session || !isActive) return
+        if (!session || !isActive) return
 
-  if (
-    (session.user && session.user.id !== payload.user_id) ||
-    (session.deviceId && session.deviceId !== payload.device_id)
-  ) {
-    console.error('WebSocket подтвердил другую пользовательскую сессию')
-    unauthenticate()
-    return
-  }
+        if (
+          (session.user && session.user.id !== payload.user_id) ||
+          (session.deviceId && session.deviceId !== payload.device_id)
+        ) {
+          console.error(
+            'WebSocket подтвердил другую пользовательскую сессию',
+          )
+          unauthenticate()
+          return
+        }
 
-  // Сохраняем идентификатор устройства, подтверждённый сервером.
-  setSession({
-    ...session,
-    deviceId: payload.device_id,
-  })
+        // Сохраняем идентификатор устройства, подтверждённый сервером.
+        setSession({
+          ...session,
+          deviceId: payload.device_id,
+        })
 
-  const accessToken = getAccessToken()
+        const accessToken = getAccessToken()
 
-  if (!accessToken || !isActive) return
+        if (!accessToken || !isActive) return
 
-  try {
-    await setupDeviceEncryption({
-      userId: payload.user_id,
-      deviceId: payload.device_id,
-      accessToken,
-    })
-  } catch (error) {
-    console.error('Ошибка настройки шифрования устройства:', error)
-
-    window.dispatchEvent(
-      new CustomEvent('amini:crypto-setup-error', {
-        detail: error,
-      }),
-    )
-
-    return
-  }
-
-  if (!isActive) return
-
-  if (syncPromise.current) {
-    return syncPromise.current
-  }
-
-  const syncTask = (async () => {
-    try {
-      const result = await syncAndStoreAllEvents({
-        userId: payload.user_id,
-        deviceId: payload.device_id,
-        accessToken,
-      })
-
-      if (!isActive) return
-
-      if (result.events.length > 0) {
-        window.dispatchEvent(
-          new CustomEvent('amini:sync-events', {
-            detail: result.events,
-          }),
-        )
-      }
-
-      // Сигнал запуска обработки всей сохранённой очереди.
-      window.dispatchEvent(
-        new CustomEvent('amini:sync-ready', {
-          detail: {
+        try {
+          await setupDeviceEncryption({
             userId: payload.user_id,
             deviceId: payload.device_id,
-          },
-        }),
-      )
-    } catch (error) {
-      console.error('Ошибка синхронизации событий:', error)
+            accessToken,
+          })
+        } catch (error) {
+          console.error(
+            'Ошибка настройки шифрования устройства:',
+            error,
+          )
 
-      if (isActive) {
-        window.dispatchEvent(
-          new CustomEvent('amini:sync-error', {
-            detail: error,
-          }),
-        )
-      }
-    }
-  })()
+          window.dispatchEvent(
+            new CustomEvent('amini:sync-ready', {
+              detail: {
+                userId: payload.user_id,
+                deviceId: payload.device_id,
+              },
+            }),
+          )
 
-  syncPromise.current = syncTask
+          void retryPendingMessages()
+          return
+        }
 
-  try {
-    await syncTask
-  } finally {
-    if (syncPromise.current === syncTask) {
-      syncPromise.current = null
-    }
-  }
-},
+        if (!isActive) return
 
+        if (syncPromise.current) {
+          await syncPromise.current
+
+          if (isActive) {
+            void retryPendingMessages()
+          }
+
+          return
+        }
+
+        const syncTask = (async () => {
+          try {
+            const result = await syncAndStoreAllEvents({
+              userId: payload.user_id,
+              deviceId: payload.device_id,
+              accessToken,
+            })
+
+            if (!isActive) return
+
+            if (result.events.length > 0) {
+              window.dispatchEvent(
+                new CustomEvent('amini:sync-events', {
+                  detail: result.events,
+                }),
+              )
+            }
+
+            window.dispatchEvent(
+              new CustomEvent('amini:sync-ready', {
+                detail: {
+                  userId: payload.user_id,
+                  deviceId: payload.device_id,
+                },
+              }),
+            )
+          } catch (error) {
+            console.error('Ошибка синхронизации событий:', error)
+
+            if (isActive) {
+              window.dispatchEvent(
+                new CustomEvent('amini:sync-error', {
+                  detail: error,
+                }),
+              )
+            }
+          }
+        })()
+
+        syncPromise.current = syncTask
+
+        try {
+          await syncTask
+        } finally {
+          if (syncPromise.current === syncTask) {
+            syncPromise.current = null
+          }
+        }
+
+        if (isActive) {
+          void retryPendingMessages()
+        }
+      },
+
+      // Повторная авторизация на том же WebSocket после обновления токена.
+      onReauthenticated: () => {
+        if (isActive) {
+          void retryPendingMessages()
+        }
+      },
 
       onMessage: (event) => {
         if (!isActive) return
@@ -256,6 +281,8 @@ onAuthenticated: async (payload) => {
       },
     })
 
+    setActiveWebSocketClient(client)
+
     try {
       client.connect()
     } catch (error) {
@@ -264,6 +291,7 @@ onAuthenticated: async (payload) => {
 
     return () => {
       isActive = false
+      setActiveWebSocketClient(null)
       client.close()
     }
   }, [status, unauthenticate])

@@ -17,7 +17,7 @@ export interface MessageSyncPayload {
 export interface StatusUpdatePayload {
   message_id: string
   chat_id: string
-  status: string
+  status: 'delivered' | 'read'
   by: string
   at: number
 }

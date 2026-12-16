@@ -17,6 +17,7 @@ import type {
 interface WebSocketClientOptions {
   onOpen?: () => void
   onAuthenticated?: (payload: AuthOkPayload) => void
+  onReauthenticated?: () => void
   onPresence?: (payload: PresencePayload) => void
   onOnlineList?: (payload: OnlineListPayload) => void
   onPong?: (payload: { time: number }) => void
@@ -24,6 +25,23 @@ interface WebSocketClientOptions {
   onClose?: (event: CloseEvent) => void
   onError?: () => void
   onAuthenticationError?: (error: unknown) => void
+}
+
+interface PendingRequest {
+  expectedType: string
+  resolve: (event: WebSocketEvent) => void
+  reject: (error: Error) => void
+  timeout: ReturnType<typeof setTimeout>
+}
+
+export class WebSocketRequestError extends Error {
+  public readonly code: string
+
+  constructor(code: string, message: string) {
+    super(message)
+    this.name = 'WebSocketRequestError'
+    this.code = code
+  }
 }
 
 export class WebSocketClient {
@@ -36,6 +54,7 @@ export class WebSocketClient {
   private reconnectAttempts = 0
   private reconnectEnabled = false
   private isRefreshing = false
+  private pendingRequests = new Map<string, PendingRequest>()
 
   constructor(options: WebSocketClientOptions = {}) {
     this.options = options
@@ -103,7 +122,9 @@ export class WebSocketClient {
             this.reconnectAttempts = 0
             this.startPing()
 
-            if (!isReauthentication) {
+            if (isReauthentication) {
+              this.options.onReauthenticated?.()
+            } else {
               this.options.onAuthenticated?.(
                 event.payload as AuthOkPayload,
               )
@@ -117,7 +138,7 @@ export class WebSocketClient {
               event.payload as PresencePayload,
             )
             break
-          
+
           case 'online_list':
             this.options.onOnlineList?.(
               event.payload as OnlineListPayload,
@@ -135,6 +156,7 @@ export class WebSocketClient {
             break
         }
 
+        this.handlePendingResponse(event)
         this.options.onMessage?.(event)
       } catch (error) {
         console.error('Ошибка обработки WebSocket-события:', error)
@@ -150,6 +172,8 @@ export class WebSocketClient {
     socket.onclose = (event) => {
       if (this.socket !== socket) return
 
+      this.rejectPendingRequests('WebSocket соединение закрыто')
+
       this.stopPing()
       this.socket = null
       this.authenticated = false
@@ -157,8 +181,6 @@ export class WebSocketClient {
 
       this.options.onClose?.(event)
 
-      // Эти коды означают, что автоматическое подключение
-      // с теми же данными не должно продолжаться.
       if ([4400, 4401, 4403].includes(event.code)) {
         this.reconnectEnabled = false
         return
@@ -266,6 +288,108 @@ export class WebSocketClient {
     this.socket.send(JSON.stringify(event))
   }
 
+  sendAndWait<T = unknown>(
+    event: WebSocketEvent,
+    expectedType: string,
+    timeoutMs = 15000,
+  ): Promise<WebSocketEvent<T>> {
+    if (!expectedType.trim()) {
+      return Promise.reject(
+        new Error('Не указан ожидаемый тип ответа'),
+      )
+    }
+
+    if (!Number.isFinite(timeoutMs) || timeoutMs <= 0) {
+      return Promise.reject(
+        new Error('Некорректный таймаут запроса'),
+      )
+    }
+
+    const id = event.id || crypto.randomUUID()
+
+    if (this.pendingRequests.has(id)) {
+      return Promise.reject(
+        new Error(`Запрос с id ${id} уже ожидает ответа`),
+      )
+    }
+
+    const requestEvent = { ...event, id }
+
+    return new Promise<WebSocketEvent<T>>((resolve, reject) => {
+      const timeout = setTimeout(() => {
+        this.pendingRequests.delete(id)
+        reject(
+          new Error(
+            `Истекло время ожидания ответа: ${expectedType}`,
+          ),
+        )
+      }, timeoutMs)
+
+      this.pendingRequests.set(id, {
+        expectedType,
+        resolve: (response) => {
+          resolve(response as WebSocketEvent<T>)
+        },
+        reject,
+        timeout,
+      })
+
+      try {
+        this.send(requestEvent)
+      } catch (error) {
+        clearTimeout(timeout)
+        this.pendingRequests.delete(id)
+
+        reject(
+          error instanceof Error
+            ? error
+            : new Error('Не удалось отправить WebSocket-запрос'),
+        )
+      }
+    })
+  }
+
+  private handlePendingResponse(event: WebSocketEvent): void {
+    if (!event.id) return
+
+    const pending = this.pendingRequests.get(event.id)
+
+    if (!pending) return
+
+    if (event.type === 'error') {
+      const payload = event.payload as {
+        code: string
+        message: string
+      }
+
+      clearTimeout(pending.timeout)
+      this.pendingRequests.delete(event.id)
+
+      pending.reject(
+        new WebSocketRequestError(
+          payload.code,
+          payload.message,
+        ),
+      )
+
+      return
+    }
+
+    if (event.type !== pending.expectedType) return
+
+    clearTimeout(pending.timeout)
+    this.pendingRequests.delete(event.id)
+    pending.resolve(event)
+  }
+
+  private rejectPendingRequests(reason: string): void {
+    for (const [id, pending] of this.pendingRequests) {
+      clearTimeout(pending.timeout)
+      pending.reject(new Error(reason))
+      this.pendingRequests.delete(id)
+    }
+  }
+
   private startPing(): void {
     this.stopPing()
 
@@ -291,6 +415,8 @@ export class WebSocketClient {
     this.reconnectEnabled = false
     this.clearReconnectTimer()
     this.stopPing()
+
+    this.rejectPendingRequests('WebSocket отключён клиентом')
 
     const socket = this.socket
     this.socket = null

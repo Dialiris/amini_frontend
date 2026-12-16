@@ -1,5 +1,9 @@
-
+import { processIncomingMessage } from '../api/process-incoming-message'
 import { useCallback, useEffect, useRef, useState } from 'react'
+
+import { getCurrentSession } from '../../auth/model/session'
+import { updateMessageStatus } from '../api/message-storage'
+import type { MessageStatus } from '../types/message'
 
 import { getChats } from '../api/get-chats'
 import { getUsers } from '../api/get-users'
@@ -52,6 +56,61 @@ function parseUnreadUpdate(
     chat_id: payload.chat_id,
     count: payload.count as number,
   }
+}
+
+function parseStatusUpdate(payload: unknown): {
+  message_id: string
+  chat_id: string
+  status: MessageStatus
+} | null {
+  if (!payload || typeof payload !== 'object') return null
+
+  const value = payload as Record<string, unknown>
+
+  if (
+    typeof value.message_id !== 'string' ||
+    typeof value.chat_id !== 'string' ||
+    (value.status !== 'delivered' && value.status !== 'read')
+  ) {
+    return null
+  }
+
+  return {
+    message_id: value.message_id,
+    chat_id: value.chat_id,
+    status: value.status,
+  }
+}
+
+async function applyStatusUpdate(payload: unknown): Promise<void> {
+  const update = parseStatusUpdate(payload)
+
+  if (!update) {
+    throw new Error('Некорректное событие status_update')
+  }
+
+  const session = getCurrentSession()
+
+  if (!session?.user?.id || !session.deviceId) {
+    return
+  }
+
+  await updateMessageStatus(
+    session.user.id,
+    session.deviceId,
+    update.message_id,
+    update.status,
+  )
+
+  window.dispatchEvent(
+    new CustomEvent('amini:message-stored', {
+      detail: {
+        userId: session.user.id,
+        deviceId: session.deviceId,
+        chatId: update.chat_id,
+      },
+    }),
+  )
 }
 
 export function useMessengerData(): MessengerData {
@@ -156,6 +215,15 @@ export function useMessengerData(): MessengerData {
       group_updated: async () => {
         await applyGroupUpdated()
       },
+      message: async (event: StoredSyncEvent) => {
+        await processIncomingMessage(event.payload)
+      },
+      message_sync: async (event: StoredSyncEvent) => {
+        await processIncomingMessage(event.payload)
+      },
+      status_update: async (event: StoredSyncEvent) => {
+        await applyStatusUpdate(event.payload)
+      },
     }
 
     function handleOnlineList(event: Event) {
@@ -170,6 +238,25 @@ export function useMessengerData(): MessengerData {
           online: onlineIds.has(user.id),
         })),
       )
+    }
+
+    function handleChatsUpdated() {
+      void getChats()
+        .then((response) => {
+          if (isActive) {
+            setChats(response.items)
+            setChatsError('')
+          }
+        })
+        .catch((requestError) => {
+          if (isActive) {
+            setChatsError(
+              requestError instanceof Error
+                ? requestError.message
+                : 'Не удалось обновить список чатов',
+            )
+          }
+        })
     }
 
     function handlePresence(event: Event) {
@@ -213,7 +300,22 @@ export function useMessengerData(): MessengerData {
           )
         })
       }
-    }
+
+      if (customEvent.detail.type === 'status_update') {
+        void applyStatusUpdate(customEvent.detail.payload).catch((error) => {
+          console.error('Ошибка обработки status_update:', error)
+        })
+      }
+
+      if (
+        customEvent.detail.type === 'message' ||
+        customEvent.detail.type === 'message_sync'
+      ) {
+        void processIncomingMessage(customEvent.detail.payload).catch((error) => {
+          console.error('Ошибка обработки входящего сообщения:', error)
+        })
+      }
+          }
 
     function handleSyncReady(event: Event) {
       const customEvent = event as CustomEvent<SyncReadyPayload>
@@ -241,6 +343,7 @@ export function useMessengerData(): MessengerData {
     window.addEventListener('amini:presence', handlePresence)
     window.addEventListener('amini:websocket-event', handleWebSocketEvent)
     window.addEventListener('amini:sync-ready', handleSyncReady)
+    window.addEventListener('amini:chats-updated', handleChatsUpdated)
 
     void loadChats()
     void Promise.resolve().then(() => searchUsers(''))
@@ -253,6 +356,7 @@ export function useMessengerData(): MessengerData {
       window.removeEventListener('amini:presence', handlePresence)
       window.removeEventListener('amini:websocket-event', handleWebSocketEvent)
       window.removeEventListener('amini:sync-ready', handleSyncReady)
+      window.removeEventListener('amini:chats-updated', handleChatsUpdated)
     }
   }, [searchUsers])
 
