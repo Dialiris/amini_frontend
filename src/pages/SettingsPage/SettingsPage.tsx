@@ -1,4 +1,6 @@
+
 import PushNotificationsSection from '../../features/notifications/components/PushNotificationsSection'
+import AccountDataSection from '../../features/privacy/components/AccountDataSection'
 import { useCallback, useEffect, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 
@@ -261,7 +263,9 @@ function SettingsPage() {
 
   async function handleRestoreHistory() {
     if (!selectedSourceDeviceId) {
-      setRecoveryError('Выберите устройство, из резервной копии которого нужно восстановить историю.')
+      setRecoveryError(
+        'Выберите устройство, из резервной копии которого нужно восстановить историю.',
+      )
       return
     }
 
@@ -275,7 +279,9 @@ function SettingsPage() {
     )
 
     if (!selectedBackup) {
-      setRecoveryError('Выбранная резервная копия больше недоступна. Обновите список.')
+      setRecoveryError(
+        'Выбранная резервная копия больше недоступна. Обновите список.',
+      )
       return
     }
 
@@ -363,7 +369,7 @@ function SettingsPage() {
       </section>
 
       <PushNotificationsSection />
-      
+
       <section className="settings-page__section settings-page__backups">
         <div className="settings-page__backups-heading">
           <div>
@@ -608,6 +614,8 @@ function SettingsPage() {
           переписку, для которой в резервной копии нет подходящего ключа.
         </p>
       </section>
+
+      <AccountDataSection />
 
       <section className="settings-page__section">
         <h2>Сессия</h2>

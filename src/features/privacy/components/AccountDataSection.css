@@ -1,0 +1,105 @@
+
+.account-data__block {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 20px;
+  padding: 16px 0;
+  border-top: 1px solid var(--color-border);
+}
+
+.account-data__block h3,
+.account-data__danger h3 {
+  margin: 0 0 8px;
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.account-data__block p,
+.account-data__danger > p {
+  margin: 0 0 10px;
+  color: var(--color-text-secondary);
+  font-size: 13px;
+  line-height: 1.6;
+}
+
+.account-data__hint {
+  font-size: 12px !important;
+}
+
+.account-data__danger {
+  margin-top: 20px;
+  padding: 18px;
+  border: 1px solid var(--color-error);
+  border-radius: 10px;
+  background: var(--color-surface);
+}
+
+.account-data__field {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 18px 0 14px;
+}
+
+.account-data__field > span {
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+.account-data__field input {
+  width: 100%;
+  min-height: 42px;
+  box-sizing: border-box;
+  padding: 0 12px;
+  border: 1px solid var(--color-border);
+  border-radius: 8px;
+  outline: none;
+  background: var(--color-surface);
+  color: var(--color-text-primary);
+  font: inherit;
+  font-size: 13px;
+}
+
+.account-data__field input:focus {
+  border-color: var(--color-primary);
+}
+
+.account-data__field input:disabled {
+  opacity: 0.6;
+  cursor: wait;
+}
+
+.account-data__delete {
+  min-height: 40px;
+  padding: 0 14px;
+  border: 1px solid var(--color-error);
+  border-radius: 8px;
+  background: var(--color-error);
+  color: white;
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.account-data__delete:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+@media (max-width: 600px) {
+  .account-data__block {
+    align-items: stretch;
+    flex-direction: column;
+  }
+
+  .account-data__block button,
+  .account-data__delete {
+    width: 100%;
+  }
+
+  .account-data__danger {
+    padding: 14px;
+  }
+}
