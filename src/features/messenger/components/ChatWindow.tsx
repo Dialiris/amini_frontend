@@ -532,6 +532,7 @@ function ChatWindow({
 
   const title =
     peerUser?.username ||
+    (chat.type === 'direct' ? chat.peer_username : null) ||
     chat.title ||
     (chat.type === 'group' ? 'Групповой чат' : 'Личный чат')
 

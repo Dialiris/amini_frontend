@@ -12,6 +12,14 @@ interface ChatListProps {
   onSelect: (chatId: string) => void
 }
 
+function getChatTitle(chat: Chat): string {
+  if (chat.type === 'group') {
+    return chat.title || 'Групповой чат'
+  }
+
+  return chat.peer_username || chat.title || 'Личный чат'
+}
+
 function ChatList({
   chats,
   isLoading,
@@ -43,9 +51,7 @@ function ChatList({
   const normalizedQuery = searchQuery.trim().toLocaleLowerCase()
 
   const filteredChats = chats.filter((chat) => {
-    const title =
-      chat.title ||
-      (chat.type === 'group' ? 'Групповой чат' : 'Личный чат')
+    const title = getChatTitle(chat)
 
     const typeLabel =
       chat.type === 'group' ? 'Группа' : 'Личный чат'
@@ -66,9 +72,7 @@ function ChatList({
   return (
     <div className="chat-list">
       {filteredChats.map((chat) => {
-        const title =
-          chat.title ||
-          (chat.type === 'group' ? 'Групповой чат' : 'Личный чат')
+        const title = getChatTitle(chat)
 
         return (
           <button

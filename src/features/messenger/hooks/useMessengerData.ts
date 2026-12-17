@@ -1,3 +1,4 @@
+
 import { processIncomingMessage } from '../api/process-incoming-message'
 import { useCallback, useEffect, useRef, useState } from 'react'
 
@@ -6,6 +7,7 @@ import { updateMessageStatus } from '../api/message-storage'
 import type { MessageStatus } from '../types/message'
 
 import { getChats } from '../api/get-chats'
+import { getChatDetails } from '../api/get-chat-details'
 import { getUsers } from '../api/get-users'
 import { processPendingSyncEvents } from '../services/sync-event-processor'
 
@@ -113,6 +115,106 @@ async function applyStatusUpdate(payload: unknown): Promise<void> {
   )
 }
 
+/**
+ * Добавляет к личным чатам username второго участника.
+ *
+ * GET /chats не возвращает участников, поэтому сначала
+ * получаем детали каждого личного чата, а затем сопоставляем
+ * user_id собеседников с пользователями из GET /users.
+ */
+async function enrichChatsWithPeerNames(
+  chats: Chat[],
+  currentUserId: string,
+): Promise<Chat[]> {
+  const directChats = chats.filter(
+    (chat) => chat.type === 'direct',
+  )
+
+  if (directChats.length === 0) {
+    return chats
+  }
+
+  const detailsResults = await Promise.allSettled(
+    directChats.map((chat) => getChatDetails(chat.id)),
+  )
+
+  const peerIdsByChatId = new Map<string, string>()
+  const peerIds = new Set<string>()
+
+  for (let index = 0; index < directChats.length; index += 1) {
+    const result = detailsResults[index]
+
+    if (result.status !== 'fulfilled') {
+      console.error(
+        `Не удалось получить участников чата ${directChats[index].id}:`,
+        result.reason,
+      )
+      continue
+    }
+
+    const peer = result.value.members.find(
+      (member) => member.user_id !== currentUserId,
+    )
+
+    if (!peer) {
+      continue
+    }
+
+    peerIdsByChatId.set(directChats[index].id, peer.user_id)
+    peerIds.add(peer.user_id)
+  }
+
+  if (peerIds.size === 0) {
+    return chats
+  }
+
+  const usernames = new Map<string, string>()
+  let cursor: string | undefined
+
+  try {
+    do {
+      const response = await getUsers({
+        limit: 50,
+        cursor,
+      })
+
+      for (const user of response.items) {
+        if (peerIds.has(user.id)) {
+          usernames.set(user.id, user.username)
+        }
+      }
+
+      cursor = response.next_cursor || undefined
+
+      if (usernames.size === peerIds.size) {
+        break
+      }
+    } while (cursor)
+  } catch (error) {
+    console.error(
+      'Не удалось загрузить имена собеседников:',
+      error,
+    )
+
+    return chats
+  }
+
+  return chats.map((chat) => {
+    if (chat.type !== 'direct') {
+      return chat
+    }
+
+    const peerId = peerIdsByChatId.get(chat.id)
+    const username = peerId
+      ? usernames.get(peerId)
+      : undefined
+
+    return username
+      ? { ...chat, peer_username: username }
+      : chat
+  })
+}
+
 export function useMessengerData(): MessengerData {
   const [chats, setChats] = useState<Chat[]>([])
   const [users, setUsers] = useState<MessengerUser[]>([])
@@ -165,9 +267,18 @@ export function useMessengerData(): MessengerData {
     async function loadChats() {
       try {
         const response = await getChats()
+        const currentUserId = getCurrentSession()?.user?.id
+
+        const enrichedChats = currentUserId
+          ? await enrichChatsWithPeerNames(
+              response.items,
+              currentUserId,
+            )
+          : response.items
 
         if (isActive) {
-          setChats(response.items)
+          setChats(enrichedChats)
+          setChatsError('')
         }
       } catch (requestError) {
         if (isActive) {
@@ -202,9 +313,17 @@ export function useMessengerData(): MessengerData {
 
     async function applyGroupUpdated(): Promise<void> {
       const response = await getChats()
+      const currentUserId = getCurrentSession()?.user?.id
+
+      const enrichedChats = currentUserId
+        ? await enrichChatsWithPeerNames(
+            response.items,
+            currentUserId,
+          )
+        : response.items
 
       if (isActive) {
-        setChats(response.items)
+        setChats(enrichedChats)
       }
     }
 
@@ -242,9 +361,18 @@ export function useMessengerData(): MessengerData {
 
     function handleChatsUpdated() {
       void getChats()
-        .then((response) => {
+        .then(async (response) => {
+          const currentUserId = getCurrentSession()?.user?.id
+
+          const enrichedChats = currentUserId
+            ? await enrichChatsWithPeerNames(
+                response.items,
+                currentUserId,
+              )
+            : response.items
+
           if (isActive) {
-            setChats(response.items)
+            setChats(enrichedChats)
             setChatsError('')
           }
         })
@@ -315,7 +443,7 @@ export function useMessengerData(): MessengerData {
           console.error('Ошибка обработки входящего сообщения:', error)
         })
       }
-          }
+    }
 
     function handleSyncReady(event: Event) {
       const customEvent = event as CustomEvent<SyncReadyPayload>

@@ -7,12 +7,20 @@ import {
   getAccessToken,
   getCurrentSession,
 } from '../../features/auth/model/session'
+
 import {
   deleteDeviceKeyBackup,
   getKeyBackups,
   uploadDeviceKeyBackup,
   type KeyBackup,
 } from '../../features/messenger/api/key-backup'
+
+import {
+  restoreHistoryFromBackup,
+  type HistoryRecoveryProgress,
+  type HistoryRecoveryResult,
+} from '../../features/messenger/api/restore-history'
+
 import { getCryptoKeyPair } from '../../services/crypto/key-storage'
 
 import './SettingsPage.css'
@@ -26,6 +34,21 @@ function formatBackupDate(timestamp: number): string {
     dateStyle: 'medium',
     timeStyle: 'short',
   }).format(new Date(timestamp))
+}
+
+function getRecoveryPhaseLabel(
+  phase: HistoryRecoveryProgress['phase'],
+): string {
+  switch (phase) {
+    case 'preparing':
+      return 'Проверка резервной копии и ключей…'
+    case 'transferring':
+      return 'Перенос ключей сообщений…'
+    case 'refreshing':
+      return 'Обновление истории чатов…'
+    case 'completed':
+      return 'Восстановление завершено'
+  }
 }
 
 function SettingsPage() {
@@ -42,9 +65,19 @@ function SettingsPage() {
   const [deletingDeviceId, setDeletingDeviceId] = useState<string | null>(
     null,
   )
+
   const [backupError, setBackupError] = useState<string | null>(null)
   const [backupMessage, setBackupMessage] = useState<string | null>(null)
   const [hasLocalBackup, setHasLocalBackup] = useState(false)
+
+  const [selectedSourceDeviceId, setSelectedSourceDeviceId] = useState('')
+  const [recoveryPassphrase, setRecoveryPassphrase] = useState('')
+  const [isRestoring, setIsRestoring] = useState(false)
+  const [recoveryError, setRecoveryError] = useState<string | null>(null)
+  const [recoveryResult, setRecoveryResult] =
+    useState<HistoryRecoveryResult | null>(null)
+  const [recoveryProgress, setRecoveryProgress] =
+    useState<HistoryRecoveryProgress | null>(null)
 
   const loadBackups = useCallback(async () => {
     const token = getAccessToken()
@@ -73,6 +106,7 @@ function SettingsPage() {
       setIsLoadingBackups(false)
     }
   }, [])
+
   useEffect(() => {
     let cancelled = false
 
@@ -138,7 +172,8 @@ function SettingsPage() {
     if (
       existingBackup &&
       !window.confirm(
-        'Резервная копия этого устройства уже существует. Заменить её локально сохранённой копией?',
+        'Резервная копия этого устройства уже существует. ' +
+          'Заменить её локально сохранённой копией?',
       )
     ) {
       return
@@ -208,6 +243,10 @@ function SettingsPage() {
         current.filter((backup) => backup.device_id !== deviceId),
       )
 
+      if (selectedSourceDeviceId === deviceId) {
+        setSelectedSourceDeviceId('')
+      }
+
       setBackupMessage('Резервная копия удалена с сервера.')
     } catch (error) {
       setBackupError(
@@ -220,6 +259,52 @@ function SettingsPage() {
     }
   }
 
+  async function handleRestoreHistory() {
+    if (!selectedSourceDeviceId) {
+      setRecoveryError('Выберите устройство, из резервной копии которого нужно восстановить историю.')
+      return
+    }
+
+    if (!recoveryPassphrase) {
+      setRecoveryError('Введите парольную фразу резервной копии.')
+      return
+    }
+
+    const selectedBackup = backups.find(
+      (backup) => backup.device_id === selectedSourceDeviceId,
+    )
+
+    if (!selectedBackup) {
+      setRecoveryError('Выбранная резервная копия больше недоступна. Обновите список.')
+      return
+    }
+
+    setIsRestoring(true)
+    setRecoveryError(null)
+    setRecoveryResult(null)
+    setRecoveryProgress(null)
+
+    try {
+      const result = await restoreHistoryFromBackup(
+        selectedBackup.device_id,
+        selectedBackup.encrypted_blob,
+        recoveryPassphrase,
+        setRecoveryProgress,
+      )
+
+      setRecoveryResult(result)
+      setRecoveryPassphrase('')
+    } catch (error) {
+      setRecoveryError(
+        error instanceof Error
+          ? error.message
+          : 'Не удалось восстановить историю сообщений',
+      )
+    } finally {
+      setIsRestoring(false)
+    }
+  }
+
   async function handleLogout() {
     try {
       await logout()
@@ -228,6 +313,10 @@ function SettingsPage() {
       console.error('Не удалось выйти из аккаунта:', error)
     }
   }
+
+  const availableRecoveryBackups = backups.filter(
+    (backup) => backup.device_id !== session?.deviceId,
+  )
 
   return (
     <main className="settings-page">
@@ -287,7 +376,7 @@ function SettingsPage() {
             type="button"
             className="settings-page__refresh"
             onClick={() => void loadBackups()}
-            disabled={isLoadingBackups}
+            disabled={isLoadingBackups || isRestoring}
             title="Обновить список"
             aria-label="Обновить список резервных копий"
           >
@@ -308,7 +397,7 @@ function SettingsPage() {
               type="button"
               className="settings-page__primary"
               onClick={() => void handleUploadBackup()}
-              disabled={isUploading}
+              disabled={isUploading || isRestoring}
             >
               {isUploading ? 'Загрузка…' : 'Загрузить на сервер'}
             </button>
@@ -352,9 +441,7 @@ function SettingsPage() {
                         : 'Другое устройство'}
                     </strong>
 
-                    <small>
-                      ID: {backup.device_id}
-                    </small>
+                    <small>ID: {backup.device_id}</small>
 
                     <small>
                       Обновлена: {formatBackupDate(backup.updated_at)}
@@ -367,7 +454,10 @@ function SettingsPage() {
                     onClick={() =>
                       void handleDeleteBackup(backup.device_id)
                     }
-                    disabled={deletingDeviceId === backup.device_id}
+                    disabled={
+                      deletingDeviceId === backup.device_id ||
+                      isRestoring
+                    }
                   >
                     {deletingDeviceId === backup.device_id
                       ? 'Удаление…'
@@ -383,6 +473,137 @@ function SettingsPage() {
           Удаление серверной копии не удаляет ключи на устройстве.
           Не удаляйте единственную копию, если она может понадобиться
           для восстановления.
+        </p>
+      </section>
+
+      <section className="settings-page__section settings-page__recovery">
+        <h2>Восстановление истории</h2>
+
+        <p className="settings-page__section-description">
+          Переносит ключи старых сообщений с другого вашего устройства
+          на текущее. Для этого нужна резервная копия исходного устройства
+          и её отдельная парольная фраза.
+        </p>
+
+        {availableRecoveryBackups.length === 0 ? (
+          <p className="settings-page__empty">
+            Нет резервных копий других устройств. Сначала загрузите
+            резервную копию на исходном устройстве.
+          </p>
+        ) : (
+          <>
+            <label className="settings-page__field">
+              <span>Исходное устройство</span>
+              <select
+                value={selectedSourceDeviceId}
+                onChange={(event) => {
+                  setSelectedSourceDeviceId(event.target.value)
+                  setRecoveryError(null)
+                  setRecoveryResult(null)
+                }}
+                disabled={isRestoring}
+              >
+                <option value="">Выберите устройство</option>
+
+                {availableRecoveryBackups.map((backup) => (
+                  <option
+                    key={backup.device_id}
+                    value={backup.device_id}
+                  >
+                    {backup.device_id} — {formatBackupDate(backup.updated_at)}
+                  </option>
+                ))}
+              </select>
+            </label>
+
+            <label className="settings-page__field">
+              <span>Парольная фраза резервной копии</span>
+              <input
+                type="password"
+                value={recoveryPassphrase}
+                onChange={(event) => {
+                  setRecoveryPassphrase(event.target.value)
+                  setRecoveryError(null)
+                }}
+                placeholder="Введите парольную фразу"
+                autoComplete="off"
+                disabled={isRestoring}
+              />
+              <small>
+                Это пароль резервной копии, а не пароль входа в аккаунт.
+                Он обрабатывается только на этом устройстве.
+              </small>
+            </label>
+
+            <button
+              type="button"
+              className="settings-page__primary settings-page__restore-button"
+              onClick={() => void handleRestoreHistory()}
+              disabled={
+                isRestoring ||
+                isLoadingBackups ||
+                !selectedSourceDeviceId ||
+                !recoveryPassphrase
+              }
+            >
+              {isRestoring ? 'Восстановление…' : 'Восстановить историю'}
+            </button>
+          </>
+        )}
+
+        {recoveryError && (
+          <p className="settings-page__feedback settings-page__feedback--error">
+            {recoveryError}
+          </p>
+        )}
+
+        {recoveryProgress && (
+          <div className="settings-page__recovery-progress" aria-live="polite">
+            <strong>
+              {getRecoveryPhaseLabel(recoveryProgress.phase)}
+            </strong>
+
+            <div className="settings-page__recovery-stats">
+              <span>Проверено: {recoveryProgress.processed}</span>
+              <span>Перенесено: {recoveryProgress.restored}</span>
+              <span>Пропущено: {recoveryProgress.skipped}</span>
+            </div>
+          </div>
+        )}
+
+        {recoveryResult && (
+          <div className="settings-page__recovery-result">
+            <strong>Результат восстановления</strong>
+
+            <p>Проверено сообщений: {recoveryResult.processed}</p>
+            <p>Перенесено ключей: {recoveryResult.restored}</p>
+            <p>Обновлено чатов: {recoveryResult.refreshedChats}</p>
+
+            {recoveryResult.skipped > 0 && (
+              <p>
+                Не удалось обработать: {recoveryResult.skipped}.
+                Повторите восстановление после проверки исходной копии.
+              </p>
+            )}
+
+            {recoveryResult.missingFromHistory > 0 && (
+              <p>
+                Не найдены в обновлённой истории:{' '}
+                {recoveryResult.missingFromHistory}.
+              </p>
+            )}
+
+            {recoveryResult.skipped === 0 &&
+              recoveryResult.missingFromHistory === 0 && (
+                <p>История обновлена. Можно возвращаться к чатам.</p>
+              )}
+          </div>
+        )}
+
+        <p className="settings-page__hint">
+          Закрытые ключи и парольная фраза не отправляются на сервер.
+          Перенос не меняет исходные сообщения и не восстанавливает
+          переписку, для которой в резервной копии нет подходящего ключа.
         </p>
       </section>
 
