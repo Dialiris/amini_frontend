@@ -1,0 +1,106 @@
+
+.settings-page {
+  width: 100%;
+  max-width: 760px;
+  min-height: 100%;
+  margin: 0 auto;
+  padding: 32px 24px;
+  color: var(--text-primary);
+}
+
+.settings-page__header {
+  margin-bottom: 32px;
+}
+
+.settings-page__header h1 {
+  margin: 24px 0 8px;
+  font-size: 28px;
+  font-weight: 600;
+}
+
+.settings-page__header p,
+.settings-page__item p,
+.settings-page__item small {
+  color: var(--text-secondary);
+}
+
+.settings-page__back {
+  padding: 8px 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+  font: inherit;
+}
+
+.settings-page__section {
+  margin-bottom: 24px;
+  padding: 20px;
+  border: 1px solid var(--border-color);
+  border-radius: 12px;
+  background: var(--surface-color);
+}
+
+.settings-page__section h2 {
+  margin: 0 0 16px;
+  font-size: 18px;
+  font-weight: 600;
+}
+
+.settings-page__item {
+  display: flex;
+  width: 100%;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 16px 0;
+  border: 0;
+  border-top: 1px solid var(--border-color);
+  background: transparent;
+  color: inherit;
+  text-align: left;
+}
+
+.settings-page__item h3,
+.settings-page__item strong {
+  display: block;
+  margin: 0 0 6px;
+  font-size: 15px;
+  font-weight: 500;
+}
+
+.settings-page__item p,
+.settings-page__item small {
+  display: block;
+  margin: 0;
+  font-size: 13px;
+}
+
+.settings-page__button {
+  cursor: pointer;
+  font: inherit;
+}
+
+.settings-page__button:hover {
+  opacity: 0.75;
+}
+
+.settings-page__logout {
+  padding: 10px 16px;
+  border: 1px solid var(--border-color);
+  border-radius: 8px;
+  background: transparent;
+  color: #d04444;
+  cursor: pointer;
+  font: inherit;
+}
+
+@media (max-width: 600px) {
+  .settings-page {
+    padding: 20px 16px;
+  }
+
+  .settings-page__section {
+    padding: 16px;
+  }
+}

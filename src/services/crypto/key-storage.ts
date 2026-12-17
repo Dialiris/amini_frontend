@@ -1,4 +1,3 @@
-
 import { API_CONFIG } from '../api/config'
 import { openDatabase } from '../storage/indexed-db'
 
@@ -12,6 +11,7 @@ export interface StoredCryptoKeyPair {
   publicKey: CryptoKey
   privateKey: CryptoKey
   createdAt: number
+  backupBlob?: string
 }
 
 function createCryptoKeyId(
@@ -65,12 +65,20 @@ function validateStoredKeyPair(
   ) {
     throw new Error('Некорректные разрешения криптографических ключей')
   }
+
+  if (
+    record.backupBlob !== undefined &&
+    typeof record.backupBlob !== 'string'
+  ) {
+    throw new Error('Локальная резервная копия повреждена')
+  }
 }
 
 export async function saveCryptoKeyPair(
   userId: string,
   deviceId: string,
   keyPair: CryptoKeyPair,
+  backupBlob?: string,
 ): Promise<void> {
   if (!userId || !deviceId) {
     throw new Error('Не указан пользователь или идентификатор устройства')
@@ -95,6 +103,7 @@ export async function saveCryptoKeyPair(
     publicKey: keyPair.publicKey,
     privateKey: keyPair.privateKey,
     createdAt: Date.now(),
+    ...(backupBlob ? { backupBlob } : {}),
   }
 
   return new Promise((resolve, reject) => {
@@ -143,19 +152,21 @@ export async function getCryptoKeyPair(
     const request = transaction.objectStore(CRYPTO_KEYS_STORE).get(key)
 
     request.onsuccess = () => {
-    const record = request.result as StoredCryptoKeyPair | undefined
+      const record = request.result as
+        | StoredCryptoKeyPair
+        | undefined
 
-    if (!record) {
+      if (!record) {
         resolve(null)
         return
-    }
+      }
 
-    try {
+      try {
         validateStoredKeyPair(record, userId, deviceId)
         resolve(record)
-    } catch (error) {
+      } catch (error) {
         reject(error)
-    }
+      }
     }
 
     request.onerror = () => {

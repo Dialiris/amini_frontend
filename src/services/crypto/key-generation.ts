@@ -1,4 +1,3 @@
-
 export const RSA_KEY_CONFIG: RsaHashedKeyGenParams = {
   name: 'RSA-OAEP',
   modulusLength: 2048,
@@ -6,14 +5,16 @@ export const RSA_KEY_CONFIG: RsaHashedKeyGenParams = {
   hash: 'SHA-256',
 }
 
-export async function generateRsaKeyPair(): Promise<CryptoKeyPair> {
+export async function generateRsaKeyPair(
+  extractable = false,
+): Promise<CryptoKeyPair> {
   if (!globalThis.crypto?.subtle) {
     throw new Error('Web Crypto API недоступен')
   }
 
   return crypto.subtle.generateKey(
     RSA_KEY_CONFIG,
-    false,
+    extractable,
     ['encrypt', 'decrypt'],
   ) as Promise<CryptoKeyPair>
 }
