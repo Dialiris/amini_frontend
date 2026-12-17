@@ -10,6 +10,7 @@ import type { MessengerUser } from '../../features/messenger/types/user'
 import MessengerLayout from '../../features/messenger/components/MessengerLayout'
 import Sidebar from '../../features/messenger/components/Sidebar'
 import UserProfile from '../../features/messenger/components/UserProfile'
+import ChatInfoPanel from '../../features/messenger/components/ChatInfoPanel'
 import ChatWindow from '../../features/messenger/components/ChatWindow'
 
 import './MessengerPage.css'
@@ -41,6 +42,7 @@ function MessengerPage() {
   const [selectedUser, setSelectedUser] = useState<MessengerUser | null>(null)
   const [recipientUserId, setRecipientUserId] = useState<string | null>(null)
   const [isMyProfileOpen, setIsMyProfileOpen] = useState(false)
+  const [isChatInfoOpen, setIsChatInfoOpen] = useState(false)
   const [selectionError, setSelectionError] = useState('')
 
   const currentUser = getCurrentSession()?.user
@@ -51,6 +53,7 @@ function MessengerPage() {
     setRecipientUserId(null)
     setSelectedUser(null)
     setIsMyProfileOpen(false)
+    setIsChatInfoOpen(false)
     setSelectionError('')
   }
 
@@ -60,6 +63,7 @@ function MessengerPage() {
     setSelectionError('')
     setSelectedUser(null)
     setIsMyProfileOpen(false)
+    setIsChatInfoOpen(false)
 
     try {
       const chatId = await getDirectChatId(currentUser.id, user.id)
@@ -91,11 +95,10 @@ function MessengerPage() {
     }
   }
 
-  function handleOpenPeerProfile() {
-    if (!chatPeer) return
-
+  function handleOpenChatInfo() {
     setIsMyProfileOpen(false)
-    setSelectedUser(chatPeer)
+    setSelectedUser(null)
+    setIsChatInfoOpen(true)
   }
 
   function handleOpenMyProfile() {
@@ -103,12 +106,14 @@ function MessengerPage() {
     setChatPeer(null)
     setRecipientUserId(null)
     setSelectedUser(null)
+    setIsChatInfoOpen(false)
     setIsMyProfileOpen(true)
   }
 
   function handleCloseProfile() {
     setSelectedUser(null)
     setIsMyProfileOpen(false)
+    setIsChatInfoOpen(false)
   }
 
   function handleBack() {
@@ -117,6 +122,7 @@ function MessengerPage() {
     setRecipientUserId(null)
     setSelectedUser(null)
     setIsMyProfileOpen(false)
+    setIsChatInfoOpen(false)
     setSelectionError('')
   }
 
@@ -127,7 +133,7 @@ function MessengerPage() {
 
   return (
     <MessengerLayout
-      isProfileOpen={Boolean(profileUser)}
+      isProfileOpen={Boolean(profileUser) || isChatInfoOpen}
       isChatOpen={Boolean(selectedChat)}
       sidebar={
         <Sidebar
@@ -142,7 +148,13 @@ function MessengerPage() {
         />
       }
       profile={
-        profileUser ? (
+        isChatInfoOpen && selectedChat ? (
+          <ChatInfoPanel
+            chat={selectedChat}
+            peerUser={chatPeer}
+            onBack={handleCloseProfile}
+          />
+        ) : profileUser ? (
           <UserProfile
             user={profileUser}
             isCurrentUser={isMyProfileOpen}
@@ -161,7 +173,7 @@ function MessengerPage() {
           chat={selectedChat}
           recipientUserId={recipientUserId}
           peerUser={chatPeer}
-          onOpenProfile={handleOpenPeerProfile}
+          onOpenChatInfo={handleOpenChatInfo}
           onBack={handleBack}
         />
       ) : (

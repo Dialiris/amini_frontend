@@ -82,6 +82,21 @@
   border-color: var(--color-primary);
 }
 
+.sidebar__create-group {
+  flex-shrink: 0;
+  min-height: 40px;
+  padding: 0 var(--spacing-md);
+  border: 1px solid var(--color-border);
+  border-radius: var(--border-radius-md);
+  background: var(--color-surface);
+  color: var(--color-primary);
+  font-weight: 600;
+}
+
+.sidebar__create-group:hover {
+  background: var(--color-surface-secondary);
+}
+
 .sidebar__list {
   flex: 1;
   min-height: 0;
@@ -126,4 +141,176 @@
   margin: 0;
   color: var(--color-error);
   font-size: var(--font-size-xs);
+}
+
+.group-dialog-overlay {
+  position: fixed;
+  z-index: 1000;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  padding: 16px;
+  background: rgb(0 0 0 / 45%);
+}
+
+.group-dialog {
+  display: flex;
+  flex-direction: column;
+  width: min(440px, 100%);
+  max-height: min(680px, 85vh);
+  padding: var(--spacing-lg);
+  overflow: hidden;
+  border: 1px solid var(--color-border);
+  border-radius: var(--border-radius-lg);
+  background: var(--color-surface);
+  box-shadow: 0 16px 48px rgb(0 0 0 / 20%);
+}
+
+.group-dialog__header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--spacing-md);
+  margin-bottom: var(--spacing-md);
+}
+
+.group-dialog__header h2 {
+  margin: 0;
+  font-size: var(--font-size-lg);
+}
+
+.group-dialog__close {
+  width: 36px;
+  height: 36px;
+  border: none;
+  border-radius: var(--border-radius-sm);
+  background: transparent;
+  color: var(--color-text-secondary);
+  font-size: 28px;
+  line-height: 1;
+}
+
+.group-dialog__close:hover {
+  background: var(--color-surface-secondary);
+}
+
+.group-dialog__form {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  gap: var(--spacing-sm);
+}
+
+.group-dialog__label {
+  color: var(--color-text-primary);
+  font-size: var(--font-size-sm);
+  font-weight: 600;
+}
+
+.group-dialog__input {
+  width: 100%;
+  min-height: 44px;
+  padding: 0 12px;
+  border: 1px solid var(--color-border);
+  border-radius: var(--border-radius-md);
+  outline: none;
+  background: var(--color-surface-secondary);
+  color: var(--color-text-primary);
+}
+
+.group-dialog__input:focus {
+  border-color: var(--color-primary);
+}
+
+.group-dialog__counter {
+  margin: 0;
+  color: var(--color-text-secondary);
+  font-size: var(--font-size-xs);
+}
+
+.group-dialog__users {
+  min-height: 100px;
+  max-height: 240px;
+  overflow-y: auto;
+  border: 1px solid var(--color-border);
+  border-radius: var(--border-radius-md);
+}
+
+.group-dialog__message {
+  padding: var(--spacing-md);
+  color: var(--color-text-secondary);
+  font-size: var(--font-size-sm);
+  text-align: center;
+}
+
+.group-dialog__message--error,
+.group-dialog__error {
+  color: var(--color-error);
+}
+
+.group-dialog__user {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  width: 100%;
+  min-height: 44px;
+  padding: 0 var(--spacing-md);
+  border: none;
+  border-bottom: 1px solid var(--color-border);
+  background: transparent;
+  color: var(--color-text-primary);
+  text-align: left;
+}
+
+.group-dialog__user:last-child {
+  border-bottom: none;
+}
+
+.group-dialog__user:hover,
+.group-dialog__user.is-selected {
+  background: var(--color-surface-secondary);
+}
+
+.group-dialog__user-check {
+  color: var(--color-primary);
+  font-weight: 700;
+}
+
+.group-dialog__error {
+  margin: 0;
+  font-size: var(--font-size-xs);
+}
+
+.group-dialog__actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: var(--spacing-sm);
+  margin-top: var(--spacing-sm);
+}
+
+.group-dialog__cancel,
+.group-dialog__submit {
+  min-height: 40px;
+  padding: 0 var(--spacing-md);
+  border-radius: var(--border-radius-md);
+  font-weight: 600;
+}
+
+.group-dialog__cancel {
+  border: 1px solid var(--color-border);
+  background: transparent;
+  color: var(--color-text-primary);
+}
+
+.group-dialog__submit {
+  border: 1px solid var(--color-primary);
+  background: var(--color-primary);
+  color: white;
+}
+
+.group-dialog__submit:disabled,
+.group-dialog__cancel:disabled,
+.group-dialog__close:disabled {
+  cursor: not-allowed;
+  opacity: 0.6;
 }

@@ -1,9 +1,11 @@
 
 import type { ChatType } from './chat'
 
+export type ChatMemberRole = 'owner' | 'admin' | 'member'
+
 export interface ChatMember {
   user_id: string
-  role: string
+  role: ChatMemberRole
   joined_at: number
   visible_from_seq: number
   last_read_seq: number

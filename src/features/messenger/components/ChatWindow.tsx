@@ -21,7 +21,7 @@ interface ChatWindowProps {
   chat: Chat
   recipientUserId: string | null
   peerUser: MessengerUser | null
-  onOpenProfile: () => void
+  onOpenChatInfo: () => void
   onBack: () => void
 }
 
@@ -29,7 +29,7 @@ function ChatWindow({
   chat,
   recipientUserId,
   peerUser,
-  onOpenProfile,
+  onOpenChatInfo,
   onBack,
 }: ChatWindowProps) {
   const { messages, isLoading, error } = useChatMessages(chat.id)
@@ -95,7 +95,6 @@ function ChatWindow({
     }
   }, [chat.id, currentUserId, pendingRecipientUserId])
 
-  // Продвигаем границу прочтения с учётом глобальной нумерации seq.
   const advanceReadBoundary = useCallback(() => {
     if (
       !currentUserId ||
@@ -109,7 +108,6 @@ function ChatWindow({
     let lastMessage: (typeof messages)[number] | null = null
     let hasIncomingMessage = false
 
-    // seq глобальный: пропуски между сообщениями одного чата нормальны.
     const orderedMessages = [...messages].sort(
       (a, b) => a.seq - b.seq,
     )
@@ -119,7 +117,6 @@ function ChatWindow({
 
       const isOwn = message.sender_id === currentUserId
 
-      // Нельзя продвинуть границу через непросмотренное входящее сообщение.
       if (
         !isOwn &&
         !visibleMessageSeqs.current.has(message.seq)
@@ -231,7 +228,6 @@ function ChatWindow({
         )
       }
 
-      // Очищаем поле и при обычной отправке, и при постановке в очередь.
       setText('')
 
       if ('queued' in result && result.queued) {
@@ -272,18 +268,14 @@ function ChatWindow({
         </button>
 
         <div className="chat-window__header-info">
-          {peerUser ? (
-            <button
-              type="button"
-              className="chat-window__title-button"
-              onClick={onOpenProfile}
-              title="Открыть профиль пользователя"
-            >
-              <h2>{title}</h2>
-            </button>
-          ) : (
+          <button
+            type="button"
+            className="chat-window__title-button"
+            onClick={onOpenChatInfo}
+            title="Открыть информацию о чате"
+          >
             <h2>{title}</h2>
-          )}
+          </button>
 
           <span>
             {chat.type === 'group' ? 'Группа' : 'Личный чат'}
@@ -343,16 +335,16 @@ function ChatWindow({
                   { hour: '2-digit', minute: '2-digit' },
                 )}
                 {isOwn && (
-                <>
+                  <>
                     {' · '}
                     {'localSendStatus' in message &&
                     message.localSendStatus === 'pending'
-                    ? 'Отправляется'
-                    : 'localSendStatus' in message &&
-                        message.localSendStatus === 'failed'
+                      ? 'Отправляется'
+                      : 'localSendStatus' in message &&
+                          message.localSendStatus === 'failed'
                         ? 'Не отправлено'
                         : message.status ?? 'Отправлено'}
-                </>
+                  </>
                 )}
               </span>
             </article>
