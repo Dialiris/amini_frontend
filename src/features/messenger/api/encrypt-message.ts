@@ -16,6 +16,7 @@ export interface EncryptMessageParams {
   encryptionKeys: ChatEncryptionKeys
   chatId?: string
   recipientUserId?: string
+  mentions?: string[]
 }
 
 export interface EncryptedMessagePayload {
@@ -48,6 +49,7 @@ export async function encryptMessage({
   encryptionKeys,
   chatId,
   recipientUserId,
+  mentions = [],
 }: EncryptMessageParams): Promise<EncryptedMessagePayload> {
   if (typeof text !== 'string' || [...text].length > 4000) {
     throw new Error('Сообщение должно содержать не более 4000 символов')
@@ -105,6 +107,6 @@ export async function encryptMessage({
     data: bytesToBase64(encryptedData),
     iv: bytesToBase64(iv),
     keys,
-    mentions: [],
+    mentions,
   }
 }

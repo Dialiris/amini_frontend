@@ -16,6 +16,7 @@ export interface SendMessageParams {
   text: string
   chatId?: string
   recipientUserId?: string
+  mentions?: string[]
 }
 
 export interface MessageSavedPayload {
@@ -84,6 +85,7 @@ export async function sendMessage({
   text,
   chatId,
   recipientUserId,
+  mentions = [],
 }: SendMessageParams): Promise<MessageSavedPayload | QueuedMessageResult> {
   if (Boolean(chatId) === Boolean(recipientUserId)) {
     throw new Error('Укажите либо chatId, либо recipientUserId')
@@ -113,6 +115,7 @@ export async function sendMessage({
     aadChatId: actualChatId,
     senderDeviceId: session.deviceId,
     encryptionKeys,
+    mentions,
     ...(chatId
       ? { chatId: actualChatId }
       : { recipientUserId }),

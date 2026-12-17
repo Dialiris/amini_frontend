@@ -8,6 +8,7 @@ import {
 
 import { getCurrentSession } from '../../auth/model/session'
 import { getChatDetails } from '../api/get-chat-details'
+import { getUsers } from '../api/get-users'
 import { sendMessage } from '../api/send-message'
 import { getActiveWebSocketClient } from '../../../services/websocket/websocket-instance'
 import { useChatMessages } from '../hooks/useChatMessages'
@@ -23,6 +24,37 @@ interface ChatWindowProps {
   peerUser: MessengerUser | null
   onOpenChatInfo: () => void
   onBack: () => void
+}
+
+interface SelectedMention {
+  id: string
+  username: string
+}
+
+interface MentionContext {
+  start: number
+  end: number
+  query: string
+}
+
+function getMentionContext(
+  value: string,
+  cursor: number,
+): MentionContext | null {
+  const beforeCursor = value.slice(0, cursor)
+  const match = beforeCursor.match(/(^|\s)@([^\s@]*)$/)
+
+  if (!match) return null
+
+  return {
+    start: cursor - match[0].length + match[1].length,
+    end: cursor,
+    query: match[2],
+  }
+}
+
+function escapeRegExp(value: string): string {
+  return value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
 }
 
 function ChatWindow({
@@ -41,12 +73,86 @@ function ChatWindow({
     useState(recipientUserId)
   const [lastReadSeq, setLastReadSeq] = useState<number | null>(null)
 
+  const [mentionMembersState, setMentionMembersState] = useState<{
+    chatId: string
+    users: MessengerUser[]
+  } | null>(null)
+
+  const mentionMembers =
+    chat.type === 'group' &&
+    !pendingRecipientUserId &&
+    mentionMembersState?.chatId === chat.id
+      ? mentionMembersState.users
+      : []
+
+  const [selectedMentions, setSelectedMentions] = useState<SelectedMention[]>([])
+  const [mentionContext, setMentionContext] = useState<MentionContext | null>(null)
+
   const messagesContainerRef = useRef<HTMLDivElement>(null)
   const lastReadSeqRef = useRef<number | null>(null)
   const visibleMessageSeqs = useRef(new Set<number>())
   const readInProgress = useRef(false)
 
   const currentUserId = getCurrentSession()?.user?.id
+
+  const memberUsernames = Object.fromEntries(
+    mentionMembers.map((member) => [member.id, member.username]),
+  )
+
+  useEffect(() => {
+    if (chat.type !== 'group' || pendingRecipientUserId) {
+      return
+    }
+
+    let active = true
+
+    async function loadMentionMembers() {
+      try {
+        const details = await getChatDetails(chat.id)
+        const activeMemberIds = new Set(
+          details.members
+            .map((member) => member.user_id)
+            .filter((id) => id !== currentUserId),
+        )
+
+        const usernames: MessengerUser[] = []
+        let cursor: string | undefined
+
+        do {
+          const response = await getUsers({
+            limit: 50,
+            cursor,
+          })
+
+          usernames.push(
+            ...response.items.filter((user) =>
+              activeMemberIds.has(user.id),
+            ),
+          )
+
+          cursor = response.next_cursor || undefined
+        } while (cursor)
+
+        if (active) {
+          setMentionMembersState({
+            chatId: chat.id,
+            users: usernames,
+          })
+        }
+      } catch (loadError) {
+        console.error(
+          'Не удалось загрузить участников для упоминаний:',
+          loadError,
+        )
+      }
+    }
+
+    void loadMentionMembers()
+
+    return () => {
+      active = false
+    }
+  }, [chat.id, chat.type, currentUserId, pendingRecipientUserId])
 
   useEffect(() => {
     let active = true
@@ -197,6 +303,82 @@ function ChatWindow({
     return () => observer.disconnect()
   }, [messages, lastReadSeq, advanceReadBoundary])
 
+  function handleTextChange(
+    event: React.ChangeEvent<HTMLTextAreaElement>,
+  ) {
+    const value = event.target.value
+    setText(value)
+
+    const context = getMentionContext(
+      value,
+      event.target.selectionStart,
+    )
+
+    setMentionContext(context)
+
+    setSelectedMentions((current) =>
+      current.filter((mention) =>
+        value.includes(`@${mention.username}`),
+      ),
+    )
+  }
+
+  function handleSelectMention(member: MessengerUser) {
+    if (!mentionContext) return
+
+    const nextText =
+      text.slice(0, mentionContext.start) +
+      `@${member.username} ` +
+      text.slice(mentionContext.end)
+
+    setText(nextText)
+
+    setSelectedMentions((current) => {
+      if (current.some((mention) => mention.id === member.id)) {
+        return current
+      }
+
+      return [
+        ...current,
+        {
+          id: member.id,
+          username: member.username,
+        },
+      ]
+    })
+
+    setMentionContext(null)
+  }
+
+  function renderMessageText(messageText: string, mentionIds: string[]) {
+    const names = mentionIds
+      .map((id) => memberUsernames[id])
+      .filter((name): name is string => Boolean(name))
+      .sort((a, b) => b.length - a.length)
+
+    if (names.length === 0) return messageText
+
+    const pattern = new RegExp(
+      `(@(?:${names.map(escapeRegExp).join('|')}))(?=$|\\s|[.,!?;:])`,
+      'g',
+    )
+
+    return messageText.split(pattern).map((part, index) => {
+      if (names.some((name) => part === `@${name}`)) {
+        return (
+          <span
+            key={`${index}-${part}`}
+            className="chat-window__mention"
+          >
+            {part}
+          </span>
+        )
+      }
+
+      return part
+    })
+  }
+
   async function handleSend(
     event: React.FormEvent<HTMLFormElement>,
   ) {
@@ -210,6 +392,12 @@ function ChatWindow({
     setSendError('')
 
     try {
+      const mentions = selectedMentions
+        .filter((mention) =>
+          messageText.includes(`@${mention.username}`),
+        )
+        .map((mention) => mention.id)
+
       const result = pendingRecipientUserId
         ? await sendMessage({
             text: messageText,
@@ -218,6 +406,7 @@ function ChatWindow({
         : await sendMessage({
             text: messageText,
             chatId: chat.id,
+            mentions,
           })
 
       if (pendingRecipientUserId) {
@@ -229,6 +418,8 @@ function ChatWindow({
       }
 
       setText('')
+      setSelectedMentions([])
+      setMentionContext(null)
 
       if ('queued' in result && result.queued) {
         window.dispatchEvent(
@@ -254,6 +445,20 @@ function ChatWindow({
     peerUser?.username ||
     chat.title ||
     (chat.type === 'group' ? 'Групповой чат' : 'Личный чат')
+
+  const mentionSuggestions = mentionContext
+    ? mentionMembers.filter((member) => {
+        const matches = member.username
+          .toLowerCase()
+          .startsWith(mentionContext.query.toLowerCase())
+
+        const alreadySelected = selectedMentions.some(
+          (mention) => mention.id === member.id,
+        )
+
+        return matches && !alreadySelected
+      })
+    : []
 
   return (
     <section className="chat-window">
@@ -309,6 +514,13 @@ function ChatWindow({
 
         {messages.map((message) => {
           const isOwn = message.sender_id === currentUserId
+          const messageText =
+            message.decryptedText ??
+            (message.decryptionStatus === 'unavailable'
+              ? 'Сообщение недоступно на этом устройстве'
+              : message.decryptionStatus === 'unsupported'
+                ? 'Неподдерживаемый формат сообщения'
+                : 'Не удалось расшифровать сообщение')
 
           return (
             <article
@@ -321,12 +533,10 @@ function ChatWindow({
               }`}
             >
               <p>
-                {message.decryptedText ??
-                  (message.decryptionStatus === 'unavailable'
-                    ? 'Сообщение недоступно на этом устройстве'
-                    : message.decryptionStatus === 'unsupported'
-                      ? 'Неподдерживаемый формат сообщения'
-                      : 'Не удалось расшифровать сообщение')}
+                {renderMessageText(
+                  messageText,
+                  message.mentions ?? [],
+                )}
               </p>
 
               <span className="chat-window__message-meta">
@@ -353,15 +563,40 @@ function ChatWindow({
       </div>
 
       <form className="chat-window__composer" onSubmit={handleSend}>
-        <textarea
-          value={text}
-          onChange={(event) => setText(event.target.value)}
-          placeholder="Введите сообщение..."
-          maxLength={4000}
-          rows={2}
-          disabled={isSending}
-          aria-label="Текст сообщения"
-        />
+        <div className="chat-window__composer-field">
+          {mentionContext && mentionSuggestions.length > 0 && (
+            <div className="chat-window__mention-suggestions">
+              {mentionSuggestions.map((member) => (
+                <button
+                  key={member.id}
+                  type="button"
+                  className="chat-window__mention-option"
+                  onClick={() => handleSelectMention(member)}
+                >
+                  @{member.username}
+                </button>
+              ))}
+            </div>
+          )}
+
+          {mentionContext &&
+            mentionSuggestions.length === 0 &&
+            mentionContext.query && (
+              <div className="chat-window__mention-empty">
+                Участники не найдены
+              </div>
+            )}
+
+          <textarea
+            value={text}
+            onChange={handleTextChange}
+            placeholder="Введите сообщение..."
+            maxLength={4000}
+            rows={2}
+            disabled={isSending}
+            aria-label="Текст сообщения"
+          />
+        </div>
 
         <button
           type="submit"
