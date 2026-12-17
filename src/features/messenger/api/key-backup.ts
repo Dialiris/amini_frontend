@@ -1,11 +1,35 @@
+
 import { apiClient } from '../../../services/api/http-client'
 import { API_ENDPOINTS } from '../../../services/api/endpoints'
 
-interface KeyBackupResponse {
+export interface KeyBackup {
   device_id: string
   encrypted_blob: string
   created_at: number
   updated_at: number
+}
+
+interface KeyBackupListResponse {
+  items: KeyBackup[]
+}
+
+export async function getKeyBackups(
+  accessToken: string,
+): Promise<KeyBackup[]> {
+  if (!accessToken) {
+    throw new Error('Необходима авторизация')
+  }
+
+  const response = await apiClient.get<KeyBackupListResponse>(
+    API_ENDPOINTS.keyBackups.list,
+    { accessToken },
+  )
+
+  if (!response || !Array.isArray(response.items)) {
+    throw new Error('Сервер вернул некорректный список резервных копий')
+  }
+
+  return response.items
 }
 
 export async function uploadDeviceKeyBackup(
@@ -17,14 +41,10 @@ export async function uploadDeviceKeyBackup(
     throw new Error('Недостаточно данных для загрузки резервной копии')
   }
 
-  const response = await apiClient.put<KeyBackupResponse>(
+  const response = await apiClient.put<KeyBackup>(
     API_ENDPOINTS.devices.keyBackup(deviceId),
-    {
-      encrypted_blob: encryptedBlob,
-    },
-    {
-      accessToken,
-    },
+    { encrypted_blob: encryptedBlob },
+    { accessToken },
   )
 
   if (
@@ -33,4 +53,18 @@ export async function uploadDeviceKeyBackup(
   ) {
     throw new Error('Сервер вернул некорректную резервную копию')
   }
+}
+
+export async function deleteDeviceKeyBackup(
+  accessToken: string,
+  deviceId: string,
+): Promise<void> {
+  if (!accessToken || !deviceId) {
+    throw new Error('Недостаточно данных для удаления резервной копии')
+  }
+
+  await apiClient.delete<void>(
+    `/devices/${encodeURIComponent(deviceId)}/key-backup`,
+    { accessToken },
+  )
 }
