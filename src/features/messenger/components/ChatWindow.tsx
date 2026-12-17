@@ -1,4 +1,3 @@
-
 import {
   useCallback,
   useEffect,
@@ -83,16 +82,32 @@ function ChatWindow({
   selectedMessageId,
   onBack,
 }: ChatWindowProps) {
-  const { messages, isLoading, error } = useChatMessages(chat.id)
+  const [pendingRecipientUserId, setPendingRecipientUserId] =
+    useState(recipientUserId)
+
+  // У ещё не созданного чата нет истории на сервере.
+  // Передаём null, чтобы useChatMessages не запрашивал её.
+  const {
+    messages,
+    isLoading,
+    isLoadingOlder,
+    hasMore,
+    error,
+    loadOlder,
+  } = useChatMessages(
+    pendingRecipientUserId ? null : chat.id,
+  )
 
   const [text, setText] = useState('')
   const [isSending, setIsSending] = useState(false)
   const [sendError, setSendError] = useState('')
   const [isDownloadingFileId, setIsDownloadingFileId] =
     useState<string | null>(null)
-  const [pendingRecipientUserId, setPendingRecipientUserId] =
-    useState(recipientUserId)
   const [lastReadSeq, setLastReadSeq] = useState<number | null>(null)
+  const [readPositionChatId, setReadPositionChatId] =
+    useState<string | null>(null)
+
+  const isReadPositionLoaded = readPositionChatId === chat.id
 
   const [mentionMembersState, setMentionMembersState] = useState<{
     chatId: string
@@ -106,14 +121,25 @@ function ChatWindow({
       ? mentionMembersState.users
       : []
 
-  const [selectedMentions, setSelectedMentions] = useState<SelectedMention[]>([])
-  const [mentionContext, setMentionContext] = useState<MentionContext | null>(null)
+  const [selectedMentions, setSelectedMentions] =
+    useState<SelectedMention[]>([])
+  const [mentionContext, setMentionContext] =
+    useState<MentionContext | null>(null)
 
   const messagesContainerRef = useRef<HTMLDivElement>(null)
   const fileInputRef = useRef<HTMLInputElement>(null)
+  const formRef = useRef<HTMLFormElement>(null)
+
   const lastReadSeqRef = useRef<number | null>(null)
   const visibleMessageSeqs = useRef(new Set<number>())
   const readInProgress = useRef(false)
+
+// Граница последнего прочитанного сообщения.
+// Первое непрочитанное ищем среди входящих сообщений после этой границы.
+  const initialUnreadAfterSeqRef = useRef<number | null>(null)
+  const initialScrollDoneRef = useRef(false)
+  const wasAtBottomRef = useRef(true)
+  const previousMessageCountRef = useRef(0)
 
   const currentUserId = getCurrentSession()?.user?.id
 
@@ -121,6 +147,19 @@ function ChatWindow({
     mentionMembers.map((member) => [member.id, member.username]),
   )
 
+  // Сбрасываем состояние прокрутки при переключении чата.
+  useEffect(() => {
+    initialUnreadAfterSeqRef.current = null
+    initialScrollDoneRef.current = false
+    wasAtBottomRef.current = true
+    previousMessageCountRef.current = 0
+
+    lastReadSeqRef.current = null
+    visibleMessageSeqs.current.clear()
+    readInProgress.current = false
+  }, [chat.id])
+
+  // Загружаем участников группы для упоминаний.
   useEffect(() => {
     if (chat.type !== 'group' || pendingRecipientUserId) {
       return
@@ -176,15 +215,23 @@ function ChatWindow({
     }
   }, [chat.id, chat.type, currentUserId, pendingRecipientUserId])
 
+  // Получаем позицию последнего прочитанного сообщения.
   useEffect(() => {
     let active = true
 
-    lastReadSeqRef.current = null
-    visibleMessageSeqs.current.clear()
-    readInProgress.current = false
-
     async function loadReadPosition() {
-      if (!currentUserId || pendingRecipientUserId) return
+      if (pendingRecipientUserId) {
+        initialUnreadAfterSeqRef.current = null
+        lastReadSeqRef.current = null
+        setLastReadSeq(null)
+        setReadPositionChatId(chat.id)
+        return
+      }
+
+      if (!currentUserId) {
+        setReadPositionChatId(chat.id)
+        return
+      }
 
       try {
         const details = await getChatDetails(chat.id)
@@ -201,18 +248,27 @@ function ChatWindow({
           )
         }
 
-        const initialSeq = Math.max(
+        const lastReadSeq = Math.max(
           member.last_read_seq,
           member.visible_from_seq - 1,
         )
 
-        lastReadSeqRef.current = initialSeq
-        setLastReadSeq(initialSeq)
-      } catch (error) {
+        lastReadSeqRef.current = lastReadSeq
+        setLastReadSeq(lastReadSeq)
+
+        initialUnreadAfterSeqRef.current =
+          chat.unread_count > 0 ? lastReadSeq : null
+      } catch (loadError) {
         console.error(
           'Не удалось загрузить позицию прочтения:',
-          error,
+          loadError,
         )
+
+        initialUnreadAfterSeqRef.current = null
+      } finally {
+        if (active) {
+          setReadPositionChatId(chat.id)
+        }
       }
     }
 
@@ -221,7 +277,139 @@ function ChatWindow({
     return () => {
       active = false
     }
-  }, [chat.id, currentUserId, pendingRecipientUserId])
+  }, [
+    chat.id,
+    chat.unread_count,
+    currentUserId,
+    pendingRecipientUserId,
+  ])
+
+  // Догружаем историю, пока не дойдём до границы прочтения.
+  useEffect(() => {
+    if (
+      pendingRecipientUserId ||
+      isLoading ||
+      isLoadingOlder ||
+      !isReadPositionLoaded ||
+      initialScrollDoneRef.current
+    ) {
+      return
+    }
+
+    const lastReadSeq = initialUnreadAfterSeqRef.current
+
+    if (
+      lastReadSeq !== null &&
+      messages.length > 0 &&
+      messages[0].seq > lastReadSeq &&
+      hasMore
+    ) {
+      void loadOlder()
+    }
+  }, [
+    pendingRecipientUserId,
+    isLoading,
+    isLoadingOlder,
+    isReadPositionLoaded,
+    messages,
+    hasMore,
+    loadOlder,
+  ])
+
+  // Начальная позиция: первое входящее непрочитанное сообщение
+  // либо конец чата, если непрочитанных нет.
+  useEffect(() => {
+    if (
+      pendingRecipientUserId ||
+      isLoading ||
+      isLoadingOlder ||
+      !isReadPositionLoaded ||
+      initialScrollDoneRef.current
+    ) {
+      return
+    }
+
+    const lastReadSeq = initialUnreadAfterSeqRef.current
+
+    // Ещё не дошли до границы прочтения — ждём предыдущую страницу.
+    if (
+      lastReadSeq !== null &&
+      messages.length > 0 &&
+      messages[0].seq > lastReadSeq &&
+      hasMore
+    ) {
+      return
+    }
+
+    const container = messagesContainerRef.current
+
+    if (!container) return
+
+    let targetMessage: (typeof messages)[number] | undefined
+
+    if (lastReadSeq !== null) {
+      // Ищем именно первое входящее сообщение после прочитанной границы.
+      targetMessage = messages.find(
+        (message) =>
+          message.seq > lastReadSeq &&
+          message.sender_id !== currentUserId,
+      )
+    }
+
+    if (targetMessage) {
+      const target = container.querySelector<HTMLElement>(
+        `[data-message-id="${CSS.escape(targetMessage.id)}"]`,
+      )
+
+      if (target) {
+        target.scrollIntoView({
+          behavior: 'auto',
+          block: 'start',
+        })
+      } else {
+        container.scrollTop = container.scrollHeight
+      }
+    } else {
+      container.scrollTop = container.scrollHeight
+    }
+
+    initialScrollDoneRef.current = true
+    previousMessageCountRef.current = messages.length
+
+    const distanceToBottom =
+      container.scrollHeight -
+      container.scrollTop -
+      container.clientHeight
+
+    wasAtBottomRef.current = distanceToBottom <= 80
+  }, [
+    pendingRecipientUserId,
+    isLoading,
+    isLoadingOlder,
+    isReadPositionLoaded,
+    messages,
+    hasMore,
+    currentUserId,
+  ])
+
+  // При появлении новых сообщений прокручиваем вниз только тогда,
+  // когда пользователь до этого уже находился внизу.
+  useEffect(() => {
+    if (!initialScrollDoneRef.current) return
+
+    const container = messagesContainerRef.current
+
+    if (!container) return
+
+    const hasNewMessages =
+      messages.length > previousMessageCountRef.current
+
+    if (hasNewMessages && wasAtBottomRef.current) {
+      container.scrollTop = container.scrollHeight
+    }
+
+    previousMessageCountRef.current = messages.length
+  }, [messages])
 
   // Переход к сообщению, выбранному в локальном поиске.
   useEffect(() => {
@@ -298,16 +486,17 @@ function ChatWindow({
 
       lastReadSeqRef.current = nextSeq
       setLastReadSeq(nextSeq)
-    } catch (error) {
+    } catch (readError) {
       console.error(
         'Не удалось отправить отметку прочтения:',
-        error,
+        readError,
       )
     } finally {
       readInProgress.current = false
     }
   }, [chat.id, currentUserId, messages])
 
+  // Отслеживаем видимость входящих сообщений для отметки прочтения.
   useEffect(() => {
     const container = messagesContainerRef.current
 
@@ -363,6 +552,24 @@ function ChatWindow({
     )
   }
 
+  function handleTextKeyDown(
+    event: React.KeyboardEvent<HTMLTextAreaElement>,
+  ) {
+    if (
+      event.key !== 'Enter' ||
+      event.shiftKey ||
+      event.nativeEvent.isComposing
+    ) {
+      return
+    }
+
+    event.preventDefault()
+
+    if (!isSending && text.trim()) {
+      formRef.current?.requestSubmit()
+    }
+  }
+
   function handleSelectMention(member: MessengerUser) {
     if (!mentionContext) return
 
@@ -390,7 +597,10 @@ function ChatWindow({
     setMentionContext(null)
   }
 
-  function renderMessageText(messageText: string, mentionIds: string[]) {
+  function renderMessageText(
+    messageText: string,
+    mentionIds: string[],
+  ) {
     const names = mentionIds
       .map((id) => memberUsernames[id])
       .filter((name): name is string => Boolean(name))
@@ -466,10 +676,10 @@ function ChatWindow({
           new Event('amini:message-stored'),
         )
       }
-    } catch (error) {
+    } catch (sendError) {
       setSendError(
-        error instanceof Error
-          ? error.message
+        sendError instanceof Error
+          ? sendError.message
           : 'Не удалось отправить сообщение',
       )
     } finally {
@@ -501,10 +711,10 @@ function ChatWindow({
         file,
         chatId: chat.id,
       })
-    } catch (error) {
+    } catch (sendError) {
       setSendError(
-        error instanceof Error
-          ? error.message
+        sendError instanceof Error
+          ? sendError.message
           : 'Не удалось отправить файл',
       )
     } finally {
@@ -538,10 +748,10 @@ function ChatWindow({
       window.setTimeout(() => {
         URL.revokeObjectURL(url)
       }, 1000)
-    } catch (error) {
+    } catch (downloadError) {
       setSendError(
-        error instanceof Error
-          ? error.message
+        downloadError instanceof Error
+          ? downloadError.message
           : 'Не удалось скачать вложение',
       )
     } finally {
@@ -550,6 +760,17 @@ function ChatWindow({
   }
 
   function handleMessagesScroll() {
+    const container = messagesContainerRef.current
+
+    if (container) {
+      const distanceToBottom =
+        container.scrollHeight -
+        container.scrollTop -
+        container.clientHeight
+
+      wasAtBottomRef.current = distanceToBottom <= 80
+    }
+
     advanceReadBoundary()
   }
 
@@ -633,6 +854,12 @@ function ChatWindow({
         {isLoading && (
           <p className="chat-window__notice">
             Загружаем сообщения...
+          </p>
+        )}
+
+        {isLoadingOlder && (
+          <p className="chat-window__history-loader">
+            Загружаем предыдущие сообщения...
           </p>
         )}
 
@@ -734,7 +961,11 @@ function ChatWindow({
         })}
       </div>
 
-      <form className="chat-window__composer" onSubmit={handleSend}>
+      <form
+        ref={formRef}
+        className="chat-window__composer"
+        onSubmit={handleSend}
+      >
         <div className="chat-window__composer-field">
           {mentionContext && mentionSuggestions.length > 0 && (
             <div className="chat-window__mention-suggestions">
@@ -762,6 +993,7 @@ function ChatWindow({
           <textarea
             value={text}
             onChange={handleTextChange}
+            onKeyDown={handleTextKeyDown}
             placeholder="Введите сообщение..."
             maxLength={4000}
             rows={2}

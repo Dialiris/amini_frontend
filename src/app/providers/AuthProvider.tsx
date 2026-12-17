@@ -1,4 +1,3 @@
-
 import { setActiveWebSocketClient } from '../../services/websocket/websocket-instance'
 import {
   useCallback,
@@ -28,6 +27,16 @@ import { AuthContext, type AuthStatus } from './auth-context'
 
 interface AuthProviderProps {
   children: ReactNode
+}
+
+function dispatchOnlineList(userIds: string[]) {
+  window.dispatchEvent(
+    new CustomEvent('amini:online-list', {
+      detail: {
+        user_ids: userIds,
+      },
+    }),
+  )
 }
 
 export function AuthProvider({ children }: AuthProviderProps) {
@@ -89,7 +98,7 @@ export function AuthProvider({ children }: AuthProviderProps) {
       }
     }
 
-    restoreSession()
+    void restoreSession()
 
     return () => {
       isActive = false
@@ -118,6 +127,14 @@ export function AuthProvider({ children }: AuthProviderProps) {
           unauthenticate()
           return
         }
+
+        // Сервер присылает актуальный список онлайн-пользователей
+        // вместе с auth_ok. Применяем его сразу, не ожидая presence.
+        dispatchOnlineList(
+          Array.isArray(payload.online_list)
+            ? payload.online_list
+            : [],
+        )
 
         // Сохраняем идентификатор устройства, подтверждённый сервером.
         setSession({
@@ -270,6 +287,10 @@ export function AuthProvider({ children }: AuthProviderProps) {
 
       onClose: (event) => {
         if (!isActive) return
+
+        // При потере соединения нельзя продолжать показывать
+        // сохранённые статусы online как актуальные.
+        dispatchOnlineList([])
 
         if ([4401, 4403].includes(event.code)) {
           unauthenticate()

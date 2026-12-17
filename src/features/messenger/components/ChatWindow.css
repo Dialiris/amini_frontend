@@ -19,20 +19,36 @@
 }
 
 .chat-window__header-info {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  align-items: flex-start;
+  flex: 1;
   min-width: 0;
+  gap: 2px;
+  overflow: hidden;
 }
 
 .chat-window__header-info h2 {
+  display: block;
+  width: 100%;
   margin: 0;
   overflow: hidden;
   font-size: var(--font-size-lg);
+  line-height: 1.3;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
 .chat-window__header-info span {
+  display: block;
+  max-width: 100%;
+  overflow: hidden;
   color: var(--color-text-secondary);
   font-size: var(--font-size-sm);
+  line-height: 1.3;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .chat-window__back {
