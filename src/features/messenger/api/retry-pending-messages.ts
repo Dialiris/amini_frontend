@@ -1,4 +1,3 @@
-
 import { getCurrentSession } from '../../auth/model/session'
 import { getActiveWebSocketClient } from '../../../services/websocket/websocket-instance'
 import {
@@ -77,7 +76,8 @@ export async function retryPendingMessages(): Promise<void> {
           available: true,
           status: result.status,
           decryptedText: pending.decryptedText,
-          decryptionStatus: 'decrypted',
+          decryptedFile: pending.decryptedFile,
+          decryptionStatus: pending.decryptionStatus,
         }
 
         await replacePendingMessage(
@@ -87,7 +87,6 @@ export async function retryPendingMessages(): Promise<void> {
           session.deviceId,
         )
       } catch (error) {
-        // Сохраняем очередь. Следующее подключение попробует снова.
         console.warn(
           'Не удалось повторно отправить сообщение:',
           pending.client_msg_id,

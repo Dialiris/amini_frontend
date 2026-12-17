@@ -1,4 +1,3 @@
-
 import {
   useCallback,
   useEffect,
@@ -10,11 +9,14 @@ import { getCurrentSession } from '../../auth/model/session'
 import { getChatDetails } from '../api/get-chat-details'
 import { getUsers } from '../api/get-users'
 import { sendMessage } from '../api/send-message'
+import { sendFile } from '../api/send-file'
+import { downloadAndDecryptFile } from '../api/download-decrypted-file'
 import { getActiveWebSocketClient } from '../../../services/websocket/websocket-instance'
 import { useChatMessages } from '../hooks/useChatMessages'
 
 import type { Chat } from '../types/chat'
 import type { MessengerUser } from '../types/user'
+import type { MessageRecord } from '../types/message'
 
 import './ChatWindow.css'
 
@@ -57,6 +59,18 @@ function escapeRegExp(value: string): string {
   return value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
 }
 
+function formatFileSize(size: number): string {
+  if (size < 1024) {
+    return `${size} Б`
+  }
+
+  if (size < 1024 * 1024) {
+    return `${(size / 1024).toFixed(1)} КБ`
+  }
+
+  return `${(size / (1024 * 1024)).toFixed(1)} МБ`
+}
+
 function ChatWindow({
   chat,
   recipientUserId,
@@ -69,6 +83,8 @@ function ChatWindow({
   const [text, setText] = useState('')
   const [isSending, setIsSending] = useState(false)
   const [sendError, setSendError] = useState('')
+  const [isDownloadingFileId, setIsDownloadingFileId] =
+    useState<string | null>(null)
   const [pendingRecipientUserId, setPendingRecipientUserId] =
     useState(recipientUserId)
   const [lastReadSeq, setLastReadSeq] = useState<number | null>(null)
@@ -89,6 +105,7 @@ function ChatWindow({
   const [mentionContext, setMentionContext] = useState<MentionContext | null>(null)
 
   const messagesContainerRef = useRef<HTMLDivElement>(null)
+  const fileInputRef = useRef<HTMLInputElement>(null)
   const lastReadSeqRef = useRef<number | null>(null)
   const visibleMessageSeqs = useRef(new Set<number>())
   const readInProgress = useRef(false)
@@ -437,6 +454,78 @@ function ChatWindow({
     }
   }
 
+  async function handleFileSelect(
+    event: React.ChangeEvent<HTMLInputElement>,
+  ) {
+    const file = event.target.files?.[0]
+
+    event.target.value = ''
+
+    if (!file || isSending) return
+
+    if (pendingRecipientUserId) {
+      setSendError(
+        'Сначала отправьте обычное сообщение, чтобы создать личный чат',
+      )
+      return
+    }
+
+    setIsSending(true)
+    setSendError('')
+
+    try {
+      await sendFile({
+        file,
+        chatId: chat.id,
+      })
+    } catch (error) {
+      setSendError(
+        error instanceof Error
+          ? error.message
+          : 'Не удалось отправить файл',
+      )
+    } finally {
+      setIsSending(false)
+    }
+  }
+
+  async function handleDownloadFile(message: MessageRecord) {
+    if (!message.decryptedFile || isDownloadingFileId !== null) return
+
+    setIsDownloadingFileId(message.id)
+    setSendError('')
+
+    try {
+      const bytes = await downloadAndDecryptFile(message)
+
+      const blob = new Blob(
+        [Uint8Array.from(bytes).buffer],
+        { type: 'application/octet-stream' },
+      )
+
+      const url = URL.createObjectURL(blob)
+      const link = document.createElement('a')
+
+      link.href = url
+      link.download = message.decryptedFile.name
+      document.body.appendChild(link)
+      link.click()
+      link.remove()
+
+      window.setTimeout(() => {
+        URL.revokeObjectURL(url)
+      }, 1000)
+    } catch (error) {
+      setSendError(
+        error instanceof Error
+          ? error.message
+          : 'Не удалось скачать вложение',
+      )
+    } finally {
+      setIsDownloadingFileId(null)
+    }
+  }
+
   function handleMessagesScroll() {
     advanceReadBoundary()
   }
@@ -532,12 +621,42 @@ function ChatWindow({
                   : 'chat-window__message--incoming'
               }`}
             >
-              <p>
-                {renderMessageText(
-                  messageText,
-                  message.mentions ?? [],
-                )}
-              </p>
+              {message.type === 'file' ? (
+                message.decryptedFile ? (
+                  <div className="chat-window__file">
+                    <span className="chat-window__file-name">
+                      {message.decryptedFile.name}
+                    </span>
+
+                    <span className="chat-window__file-size">
+                      {formatFileSize(message.decryptedFile.size)}
+                    </span>
+
+                    <button
+                      type="button"
+                      disabled={isDownloadingFileId !== null}
+                      onClick={() => void handleDownloadFile(message)}
+                    >
+                      {isDownloadingFileId === message.id
+                        ? 'Скачивание...'
+                        : 'Скачать'}
+                    </button>
+                  </div>
+                ) : (
+                  <p>
+                    {message.decryptionStatus === 'unavailable'
+                      ? 'Вложение недоступно на этом устройстве'
+                      : 'Не удалось расшифровать вложение'}
+                  </p>
+                )
+              ) : (
+                <p>
+                  {renderMessageText(
+                    messageText,
+                    message.mentions ?? [],
+                  )}
+                </p>
+              )}
 
               <span className="chat-window__message-meta">
                 {new Date(message.created_at).toLocaleTimeString(
@@ -597,6 +716,31 @@ function ChatWindow({
             aria-label="Текст сообщения"
           />
         </div>
+
+        <input
+          ref={fileInputRef}
+          className="chat-window__file-input"
+          type="file"
+          accept="image/png,image/jpeg,image/gif,image/webp,application/pdf,text/plain,application/zip"
+          onChange={handleFileSelect}
+          disabled={isSending || Boolean(pendingRecipientUserId)}
+          aria-label="Выбрать файл"
+        />
+
+        <button
+          type="button"
+          className="chat-window__attach"
+          onClick={() => fileInputRef.current?.click()}
+          disabled={isSending || Boolean(pendingRecipientUserId)}
+          title={
+            pendingRecipientUserId
+              ? 'Сначала отправьте сообщение, чтобы создать чат'
+              : 'Прикрепить файл'
+          }
+          aria-label="Прикрепить файл"
+        >
+          Прикрепить
+        </button>
 
         <button
           type="submit"

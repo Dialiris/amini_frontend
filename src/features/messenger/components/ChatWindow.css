@@ -1,4 +1,3 @@
-
 .chat-window {
   display: flex;
   flex-direction: column;
@@ -176,7 +175,6 @@
   transition: opacity 0.15s ease;
 }
 
-
 .chat-window__history-loader {
   flex-shrink: 0;
   margin: 0 auto;
@@ -184,7 +182,6 @@
   font-size: var(--font-size-sm);
   text-align: center;
 }
-
 
 .chat-window__composer-field {
   position: relative;
@@ -249,3 +246,63 @@
   background: transparent;
 }
 
+.chat-window__file-input {
+  display: none;
+}
+
+.chat-window__composer .chat-window__attach {
+  flex-shrink: 0;
+  padding: 0 var(--spacing-md);
+  border: 1px solid var(--color-border);
+  background: var(--color-surface);
+  color: var(--color-text-primary);
+}
+
+.chat-window__file {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spacing-xs);
+  min-width: 180px;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+}
+
+.chat-window__file-name {
+  font-weight: 500;
+}
+
+.chat-window__file-size {
+  color: var(--color-text-secondary);
+  font-size: var(--font-size-xs);
+}
+
+.chat-window__file button {
+  align-self: flex-start;
+  min-height: 36px;
+  padding: 0 var(--spacing-md);
+  border: 1px solid var(--color-border);
+  border-radius: var(--border-radius-md);
+  background: var(--color-surface);
+  color: var(--color-text-primary);
+  cursor: pointer;
+}
+
+.chat-window__file button:disabled {
+  cursor: not-allowed;
+  opacity: 0.5;
+}
+
+@media (max-width: 600px) {
+  .chat-window__composer {
+    flex-wrap: wrap;
+  }
+
+  .chat-window__composer-field {
+    flex-basis: 100%;
+  }
+
+  .chat-window__composer .chat-window__attach,
+  .chat-window__composer > button[type='submit'] {
+    flex: 1;
+  }
+}

@@ -1,23 +1,26 @@
-
 import { getCurrentSession } from '../../auth/model/session'
 import { getActiveWebSocketClient } from '../../../services/websocket/websocket-instance'
 import { encryptFile } from './file-crypto'
 import { uploadFile } from './files'
 import { encryptMessageContent } from './encrypt-message'
 import { getChatEncryptionKeys } from './get-chat-encryption-keys'
-import { getDirectChatEncryptionKeys } from './get-direct-chat-encryption-keys'
 import {
   replacePendingMessage,
   savePendingMessage,
 } from './message-storage'
 
-import type { MessageRecord, DecryptedFileMessage } from '../types/message'
-import type { MessageSavedPayload, QueuedMessageResult } from './send-message'
+import type {
+  MessageRecord,
+  DecryptedFileMessage,
+} from '../types/message'
+import type {
+  MessageSavedPayload,
+  QueuedMessageResult,
+} from './send-message'
 
 interface SendFileParams {
   file: File
-  chatId?: string
-  recipientUserId?: string
+  chatId: string
 }
 
 function bytesToBase64(bytes: Uint8Array): string {
@@ -32,8 +35,22 @@ function bytesToBase64(bytes: Uint8Array): string {
 function getSafeFileName(name: string): string {
   const basename = name.split(/[\\/]/).pop()?.trim()
 
-  if (!basename || basename === '.' || basename === '..') {
+  if (
+    !basename ||
+    basename === '.' ||
+    basename === '..' ||
+    basename.length > 255 ||
+    /[/\\]/.test(basename)
+  ) {
     throw new Error('Некорректное имя файла')
+  }
+
+  for (let index = 0; index < basename.length; index += 1) {
+    const code = basename.charCodeAt(index)
+
+    if (code <= 0x1f || code === 0x7f) {
+      throw new Error('Имя файла содержит недопустимые символы')
+    }
   }
 
   return basename
@@ -59,10 +76,9 @@ function validateSavedResponse(
 export async function sendFile({
   file,
   chatId,
-  recipientUserId,
 }: SendFileParams): Promise<MessageSavedPayload | QueuedMessageResult> {
-  if (Boolean(chatId) === Boolean(recipientUserId)) {
-    throw new Error('Укажите либо chatId, либо recipientUserId')
+  if (!chatId) {
+    throw new Error('Не удалось определить чат для отправки файла')
   }
 
   if (!(file instanceof File)) {
@@ -75,27 +91,27 @@ export async function sendFile({
     throw new Error('Размер файла превышает допустимые 25 МиБ')
   }
 
+  if (!file.type.trim()) {
+    throw new Error('Не удалось определить MIME-тип файла')
+  }
+
+  const mime = file.type
+    .split(';')[0]
+    .trim()
+    .toLowerCase()
+
+  const safeName = getSafeFileName(file.name)
+
   const session = getCurrentSession()
 
   if (!session?.user?.id || !session.deviceId) {
     throw new Error('Не удалось определить пользователя или устройство')
   }
 
-  let actualChatId: string
-  let encryptionKeys
-
-  if (recipientUserId) {
-    const context = await getDirectChatEncryptionKeys(recipientUserId)
-    actualChatId = context.chatId
-    encryptionKeys = context.encryptionKeys
-  } else {
-    const context = await getChatEncryptionKeys(chatId!)
-    actualChatId = context.chatId
-    encryptionKeys = context
-  }
+  const encryptionKeys = await getChatEncryptionKeys(chatId)
+  const actualChatId = encryptionKeys.chatId
 
   const clientMsgId = crypto.randomUUID()
-
   const fileBytes = new Uint8Array(await file.arrayBuffer())
 
   const encryptedFile = await encryptFile(fileBytes, {
@@ -103,13 +119,6 @@ export async function sendFile({
     clientMsgId,
     senderDeviceId: session.deviceId,
   })
-
-  const mime = (file.type || 'application/octet-stream')
-    .split(';')[0]
-    .trim()
-    .toLowerCase()
-
-  const safeName = getSafeFileName(file.name)
 
   const uploaded = await uploadFile({
     chatId: actualChatId,
@@ -135,9 +144,7 @@ export async function sendFile({
     senderDeviceId: session.deviceId,
     encryptionKeys,
     clientMsgId,
-    ...(chatId
-      ? { chatId: actualChatId }
-      : { recipientUserId }),
+    chatId: actualChatId,
   })
 
   const ownKey = encryptedPayload.keys.find(

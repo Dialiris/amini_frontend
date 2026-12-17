@@ -1,4 +1,3 @@
-
 import { decryptAesGcm } from '../../../services/crypto/aes'
 import { decryptAesKey } from '../../../services/crypto/rsa'
 import { createMessageAad } from '../../../services/crypto/aad'
@@ -23,6 +22,18 @@ function base64ToBytes(value: string): Uint8Array {
     binary,
     (character) => character.charCodeAt(0),
   )
+}
+
+function containsControlCharacters(value: string): boolean {
+  for (let index = 0; index < value.length; index += 1) {
+    const code = value.charCodeAt(index)
+
+    if (code <= 0x1f || code === 0x7f) {
+      return true
+    }
+  }
+
+  return false
 }
 
 function parseTextMessage(
@@ -76,7 +87,8 @@ function parseFileMessage(
     value.name.length > 255 ||
     value.name === '.' ||
     value.name === '..' ||
-    /[/\\\u0000-\u001f\u007f]/.test(value.name)
+    /[/\\]/.test(value.name) ||
+    containsControlCharacters(value.name)
   ) {
     throw new Error('Некорректное имя вложения')
   }
@@ -208,16 +220,4 @@ export async function decryptMessage(
 
     throw error
   }
-}
-
-function containsControlCharacters(value: string): boolean {
-  for (let index = 0; index < value.length; index += 1) {
-    const code = value.charCodeAt(index)
-
-    if (code <= 0x1f || code === 0x7f) {
-      return true
-    }
-  }
-
-  return false
 }
