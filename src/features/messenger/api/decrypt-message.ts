@@ -1,8 +1,10 @@
+
 import { decryptAesGcm } from '../../../services/crypto/aes'
 import { decryptAesKey } from '../../../services/crypto/rsa'
 import { createMessageAad } from '../../../services/crypto/aad'
 
 import type {
+  DecryptedFileMessage,
   DecryptedTextMessage,
   EncryptedMessage,
 } from '../types/message'
@@ -24,27 +26,14 @@ function base64ToBytes(value: string): Uint8Array {
 }
 
 function parseTextMessage(
-  plaintext: Uint8Array,
-  messageType: string,
+  value: Record<string, unknown>,
 ): DecryptedTextMessage {
-  const json = new TextDecoder('utf-8', { fatal: true }).decode(plaintext)
-  const value: unknown = JSON.parse(json)
-
   if (
-    typeof value !== 'object' ||
-    value === null ||
-    !('v' in value) ||
-    !('kind' in value)
+    value.v !== 1 ||
+    value.kind !== 'text' ||
+    typeof value.text !== 'string'
   ) {
-    throw new Error('Некорректный формат содержимого сообщения')
-  }
-
-  if (value.v !== 1 || value.kind !== 'text' || messageType !== 'text') {
-    throw new UnsupportedMessageError()
-  }
-
-  if (!('text' in value) || typeof value.text !== 'string') {
-    throw new Error('В текстовом сообщении отсутствует текст')
+    throw new Error('Некорректный формат текстового сообщения')
   }
 
   if ([...value.text].length > 4000) {
@@ -58,6 +47,72 @@ function parseTextMessage(
   }
 }
 
+function parseFileMessage(
+  value: Record<string, unknown>,
+): DecryptedFileMessage {
+  if (
+    value.v !== 1 ||
+    value.kind !== 'file' ||
+    typeof value.file_id !== 'string' ||
+    typeof value.name !== 'string' ||
+    typeof value.mime !== 'string' ||
+    typeof value.size !== 'number' ||
+    !Number.isSafeInteger(value.size) ||
+    typeof value.file_key !== 'string' ||
+    typeof value.file_iv !== 'string'
+  ) {
+    throw new Error('Некорректные метаданные вложения')
+  }
+
+  const uuidPattern =
+    /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
+
+  if (!uuidPattern.test(value.file_id)) {
+    throw new Error('Некорректный идентификатор вложения')
+  }
+
+  if (
+    value.name.length === 0 ||
+    value.name.length > 255 ||
+    value.name === '.' ||
+    value.name === '..' ||
+    /[/\\\u0000-\u001f\u007f]/.test(value.name)
+  ) {
+    throw new Error('Некорректное имя вложения')
+  }
+
+  if (
+    !/^[a-zA-Z0-9!#$&^_.+-]+\/[a-zA-Z0-9!#$&^_.+-]+$/.test(value.mime)
+  ) {
+    throw new Error('Некорректный MIME-тип вложения')
+  }
+
+  const maxPlaintextSize = 25 * 1024 * 1024 - 16
+
+  if (value.size < 0 || value.size > maxPlaintextSize) {
+    throw new Error('Некорректный размер вложения')
+  }
+
+  if (base64ToBytes(value.file_key).length !== 32) {
+    throw new Error('Ключ вложения должен содержать ровно 32 байта')
+  }
+
+  if (base64ToBytes(value.file_iv).length !== 12) {
+    throw new Error('IV вложения должен содержать ровно 12 байт')
+  }
+
+  return {
+    v: 1,
+    kind: 'file',
+    file_id: value.file_id,
+    name: value.name,
+    mime: value.mime,
+    size: value.size,
+    file_key: value.file_key,
+    file_iv: value.file_iv,
+  }
+}
+
 export class UnsupportedMessageError extends Error {
   constructor() {
     super('Формат сообщения пока не поддерживается')
@@ -67,6 +122,7 @@ export class UnsupportedMessageError extends Error {
 
 export type MessageDecryptionResult =
   | { status: 'decrypted'; text: string }
+  | { status: 'decrypted'; file: DecryptedFileMessage }
   | { status: 'unavailable' }
   | { status: 'unsupported' }
 
@@ -106,11 +162,11 @@ export async function decryptMessage(
     new Uint8Array(aesKeyBuffer).set(aesKey)
 
     const cryptoKey = await crypto.subtle.importKey(
-    'raw',
-    aesKeyBuffer,
-    { name: 'AES-GCM' },
-    false,
-    ['decrypt'],
+      'raw',
+      aesKeyBuffer,
+      { name: 'AES-GCM' },
+      false,
+      ['decrypt'],
     )
 
     const plaintext = await decryptAesGcm(
@@ -120,12 +176,31 @@ export async function decryptMessage(
       aad,
     )
 
-    const parsed = parseTextMessage(plaintext, message.type)
+    const json = new TextDecoder('utf-8', { fatal: true }).decode(plaintext)
+    const value: unknown = JSON.parse(json)
 
-    return {
-      status: 'decrypted',
-      text: parsed.text,
+    if (
+      typeof value !== 'object' ||
+      value === null ||
+      !('v' in value) ||
+      !('kind' in value)
+    ) {
+      throw new Error('Некорректный формат содержимого сообщения')
     }
+
+    const content = value as Record<string, unknown>
+
+    if (message.type === 'text' && content.kind === 'text') {
+      const parsed = parseTextMessage(content)
+      return { status: 'decrypted', text: parsed.text }
+    }
+
+    if (message.type === 'file' && content.kind === 'file') {
+      const parsed = parseFileMessage(content)
+      return { status: 'decrypted', file: parsed }
+    }
+
+    throw new UnsupportedMessageError()
   } catch (error) {
     if (error instanceof UnsupportedMessageError) {
       return { status: 'unsupported' }
@@ -133,4 +208,16 @@ export async function decryptMessage(
 
     throw error
   }
+}
+
+function containsControlCharacters(value: string): boolean {
+  for (let index = 0; index < value.length; index += 1) {
+    const code = value.charCodeAt(index)
+
+    if (code <= 0x1f || code === 0x7f) {
+      return true
+    }
+  }
+
+  return false
 }

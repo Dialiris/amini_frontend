@@ -62,10 +62,15 @@ export async function processIncomingMessage(
 
   const result = await decryptIncomingMessage(payload)
 
-  if (result.status === 'decrypted') {
+if (result.status === 'decrypted') {
+  if ('text' in result) {
     record.decryptedText = result.text
-    record.decryptionStatus = 'decrypted'
-  } else if (result.status === 'unavailable') {
+  } else {
+    record.decryptedFile = result.file
+  }
+
+  record.decryptionStatus = 'decrypted'
+} else if (result.status === 'unavailable') {
     record.decryptionStatus = 'unavailable'
   } else {
     record.decryptionStatus = 'unsupported'

@@ -68,7 +68,7 @@ export async function retryPendingMessages(): Promise<void> {
           sender_device_id: session.deviceId,
           client_msg_id: result.client_msg_id,
           seq: result.seq,
-          type: 'text',
+          type: payload.type,
           data: payload.data,
           iv: payload.iv,
           key: ownKey?.key,

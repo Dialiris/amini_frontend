@@ -30,3 +30,15 @@ export function createMessageAad({
 
   return new TextEncoder().encode(value)
 }
+
+
+export function createFileAad(params: MessageAadParams): Uint8Array {
+  const messageAad = createMessageAad(params)
+  const prefix = new TextEncoder().encode('file:')
+  const result = new Uint8Array(prefix.length + messageAad.length)
+
+  result.set(prefix, 0)
+  result.set(messageAad, prefix.length)
+
+  return result
+}

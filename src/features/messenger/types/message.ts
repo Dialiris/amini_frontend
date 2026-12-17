@@ -33,4 +33,16 @@ export interface MessageRecord extends EncryptedMessage {
     | 'unavailable'
     | 'unsupported'
     | 'failed'
+  decryptedFile?: DecryptedFileMessage
+}
+
+export interface DecryptedFileMessage {
+  v: 1
+  kind: 'file'
+  file_id: string
+  name: string
+  mime: string
+  size: number
+  file_key: string
+  file_iv: string
 }
