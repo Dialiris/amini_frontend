@@ -1,8 +1,8 @@
+
 import { getAccessToken } from '../model/session'
+import type { Device, DevicesResponse } from '../types/device'
 import { API_ENDPOINTS } from '../../../services/api/endpoints'
 import { apiClient } from '../../../services/api/http-client'
-
-import type { DevicesResponse } from '../types/device'
 
 function getRequiredAccessToken(): string {
   const accessToken = getAccessToken()
@@ -23,9 +23,25 @@ export async function getDevices(): Promise<DevicesResponse> {
   )
 }
 
-export async function revokeDevice(
+export async function renameDevice(
   deviceId: string,
-): Promise<void> {
+  name: string,
+): Promise<Device> {
+  const accessToken = getRequiredAccessToken()
+  const normalizedName = name.trim()
+
+  if (!normalizedName || Array.from(normalizedName).length > 128) {
+    throw new Error('Название должно содержать от 1 до 128 символов')
+  }
+
+  return apiClient.patch<Device>(
+    API_ENDPOINTS.devices.detail(deviceId),
+    { name: normalizedName },
+    { accessToken },
+  )
+}
+
+export async function revokeDevice(deviceId: string): Promise<void> {
   const accessToken = getRequiredAccessToken()
 
   await apiClient.delete<void>(

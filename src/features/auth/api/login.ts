@@ -1,3 +1,4 @@
+
 import { apiClient } from '../../../services/api/http-client'
 import { API_ENDPOINTS } from '../../../services/api/endpoints'
 
@@ -7,10 +8,12 @@ import type { LoginRequest, LoginResponse } from '../types/login'
 export async function loginUser(
   username: string,
   password: string,
+  useNewDevice = false,
 ): Promise<LoginResponse> {
   const normalizedUsername = username.trim()
-  const rememberedDeviceId =
-    getRememberedDeviceId(normalizedUsername)
+  const rememberedDeviceId = useNewDevice
+    ? null
+    : getRememberedDeviceId(normalizedUsername)
 
   const request: LoginRequest = {
     username: normalizedUsername,

@@ -1,13 +1,17 @@
 
 import { useCallback, useEffect, useState } from 'react'
-
-import { getDevices, revokeDevice } from '../../auth/api/devices'
 import type { Device } from '../../auth/types/device'
+import {
+  getDevices,
+  renameDevice,
+  revokeDevice,
+} from '../../auth/api/devices'
+import { clearSession } from '../../auth/model/session'
 
 import './DevicesSection.css'
 
 function formatDeviceDate(timestamp: number | null): string {
-  if (!timestamp) {
+  if (timestamp === null) {
     return 'Нет данных'
   }
 
@@ -26,7 +30,7 @@ function formatDeviceDate(timestamp: number | null): string {
 function DevicesSection() {
   const [devices, setDevices] = useState<Device[]>([])
   const [isLoading, setIsLoading] = useState(true)
-  const [deletingId, setDeletingId] = useState<string | null>(null)
+  const [actionDeviceId, setActionDeviceId] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
 
   const loadDevices = useCallback(async () => {
@@ -35,7 +39,10 @@ function DevicesSection() {
 
     try {
       const response = await getDevices()
-      setDevices(response.items.filter((device) => !device.revoked_at))
+
+      setDevices(
+        response.items.filter((device) => device.revoked_at === null),
+      )
     } catch (err) {
       setError(
         err instanceof Error
@@ -50,15 +57,18 @@ function DevicesSection() {
   useEffect(() => {
     let isMounted = true
 
-    getDevices()
-      .then((response) => {
+    async function initializeDevices() {
+      try {
+        const response = await getDevices()
+
         if (isMounted) {
           setDevices(
-            response.items.filter((device) => !device.revoked_at),
+            response.items.filter(
+              (device) => device.revoked_at === null,
+            ),
           )
         }
-      })
-      .catch((err: unknown) => {
+      } catch (err) {
         if (isMounted) {
           setError(
             err instanceof Error
@@ -66,120 +76,203 @@ function DevicesSection() {
               : 'Не удалось загрузить список устройств',
           )
         }
-      })
-      .finally(() => {
+      } finally {
         if (isMounted) {
           setIsLoading(false)
         }
-      })
+      }
+    }
+
+    void initializeDevices()
 
     return () => {
       isMounted = false
     }
   }, [])
 
-  async function handleRevoke(device: Device) {
-    if (device.current) {
+  async function handleRename(device: Device) {
+    const enteredName = window.prompt(
+      'Введите новое название устройства:',
+      device.name,
+    )
+
+    if (enteredName === null) {
       return
     }
 
+    const newName = enteredName.trim()
+
+    if (newName === device.name) {
+      return
+    }
+
+    if (!newName || Array.from(newName).length > 128) {
+      setError('Название должно содержать от 1 до 128 символов')
+      return
+    }
+
+    setActionDeviceId(device.device_id)
+    setError(null)
+
+    try {
+      const updatedDevice = await renameDevice(
+        device.device_id,
+        newName,
+      )
+
+      setDevices((current) =>
+        current.map((item) =>
+          item.device_id === updatedDevice.device_id
+            ? updatedDevice
+            : item,
+        ),
+      )
+    } catch (err) {
+      setError(
+        err instanceof Error
+          ? err.message
+          : 'Не удалось переименовать устройство',
+      )
+    } finally {
+      setActionDeviceId(null)
+    }
+  }
+
+  async function handleRevoke(device: Device) {
     const confirmed = window.confirm(
-      `Удалить устройство «${device.name}»? Оно больше не сможет использовать этот аккаунт.`,
+      device.current
+        ? 'Отозвать текущее устройство? Вы выйдете из аккаунта на этом устройстве.'
+        : `Отозвать устройство «${device.name}»? Оно потеряет доступ к аккаунту.`,
     )
 
     if (!confirmed) {
       return
     }
 
-    setDeletingId(device.device_id)
+    setActionDeviceId(device.device_id)
     setError(null)
 
     try {
       await revokeDevice(device.device_id)
-      await loadDevices()
+
+      if (device.current) {
+        clearSession()
+        window.location.assign('/login')
+        return
+      }
+
+      setDevices((current) =>
+        current.filter(
+          (item) => item.device_id !== device.device_id,
+        ),
+      )
     } catch (err) {
       setError(
         err instanceof Error
           ? err.message
-          : 'Не удалось удалить устройство',
+          : 'Не удалось отозвать устройство',
       )
     } finally {
-      setDeletingId(null)
+      setActionDeviceId(null)
     }
   }
 
   return (
     <section className="devices-section">
       <div className="devices-section__header">
-        <h3>Мои устройства</h3>
+        <div>
+          <h3>Мои устройства</h3>
+          <p className="devices-section__description">
+            Устройства, на которых выполнен вход в аккаунт.
+          </p>
+        </div>
 
         <button
           type="button"
           className="devices-section__refresh"
           onClick={() => void loadDevices()}
-          disabled={isLoading}
+          disabled={isLoading || actionDeviceId !== null}
         >
           Обновить
         </button>
       </div>
 
+      {error && (
+        <p className="devices-section__error" role="alert">
+          {error}
+        </p>
+      )}
+
       {isLoading ? (
         <p className="devices-section__message">
           Загружаем устройства...
         </p>
-      ) : error && devices.length === 0 ? (
-        <p className="devices-section__error">{error}</p>
       ) : devices.length === 0 ? (
         <p className="devices-section__message">
           Зарегистрированных устройств нет.
         </p>
       ) : (
         <div className="devices-section__list">
-          {devices.map((device) => (
-            <article
-              className="devices-section__item"
-              key={device.device_id}
-            >
-              <div className="devices-section__info">
-                <div className="devices-section__name">
-                  <strong>{device.name || 'Неизвестное устройство'}</strong>
+          {devices.map((device) => {
+            const isBusy = actionDeviceId === device.device_id
 
-                  {device.current && (
-                    <span className="devices-section__current">
-                      Текущее
+            return (
+              <article
+                className="devices-section__item"
+                key={device.device_id}
+              >
+                <div className="devices-section__info">
+                  <div className="devices-section__name">
+                    <strong>
+                      {device.name || 'Неизвестное устройство'}
+                    </strong>
+
+                    {device.current && (
+                      <span className="devices-section__current">
+                        Текущее
+                      </span>
+                    )}
+                  </div>
+
+                  <span>
+                    Добавлено: {formatDeviceDate(device.created_at)}
+                  </span>
+
+                  <span>
+                    Последняя активность:{' '}
+                    {formatDeviceDate(device.last_seen_at)}
+                  </span>
+
+                  {device.fingerprint && (
+                    <span className="devices-section__fingerprint">
+                      Отпечаток ключа: {device.fingerprint}
                     </span>
                   )}
                 </div>
 
-                <span>
-                  Создано: {formatDeviceDate(device.created_at)}
-                </span>
+                <div className="devices-section__actions">
+                  <button
+                    type="button"
+                    className="devices-section__rename"
+                    onClick={() => void handleRename(device)}
+                    disabled={actionDeviceId !== null}
+                  >
+                    Переименовать
+                  </button>
 
-                <span>
-                  Последняя активность:{' '}
-                  {formatDeviceDate(device.last_seen_at)}
-                </span>
-              </div>
-
-              {!device.current && (
-                <button
-                  type="button"
-                  className="devices-section__delete"
-                  onClick={() => void handleRevoke(device)}
-                  disabled={deletingId !== null}
-                >
-                  {deletingId === device.device_id
-                    ? 'Удаление...'
-                    : 'Удалить'}
-                </button>
-              )}
-            </article>
-          ))}
+                  <button
+                    type="button"
+                    className="devices-section__delete"
+                    onClick={() => void handleRevoke(device)}
+                    disabled={actionDeviceId !== null}
+                  >
+                    {isBusy ? 'Обработка...' : 'Отозвать'}
+                  </button>
+                </div>
+              </article>
+            )
+          })}
         </div>
-      )}
-
-      {error && devices.length > 0 && (
-        <p className="devices-section__error">{error}</p>
       )}
     </section>
   )

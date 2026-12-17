@@ -24,7 +24,6 @@ function LoginPage() {
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
-
     setError('')
 
     const normalizedUsername = username.trim()
@@ -37,10 +36,24 @@ function LoginPage() {
     try {
       setIsLoading(true)
 
-      const response = await loginUser(
-        normalizedUsername,
-        password,
-      )
+      let response
+
+      try {
+        response = await loginUser(normalizedUsername, password)
+      } catch (requestError) {
+        if (
+          !(requestError instanceof ApiError) ||
+          requestError.code !== 'TOKEN_INVALID'
+        ) {
+          throw requestError
+        }
+
+        response = await loginUser(
+          normalizedUsername,
+          password,
+          true,
+        )
+      }
 
       authenticate({
         accessToken: response.access_token,
@@ -54,6 +67,12 @@ function LoginPage() {
         switch (requestError.code) {
           case 'INVALID_CREDENTIALS':
             setError('Неверное имя пользователя или пароль')
+            break
+
+          case 'TOKEN_INVALID':
+            setError(
+              'Не удалось зарегистрировать устройство. Попробуйте ещё раз.',
+            )
             break
 
           case 'DEVICE_LIMIT_EXCEEDED':

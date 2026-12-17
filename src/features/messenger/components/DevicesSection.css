@@ -1,7 +1,7 @@
 
 .devices-section {
   width: 100%;
-  max-width: 440px;
+  max-width: 640px;
   margin: 28px auto 0;
   text-align: left;
 }
@@ -11,7 +11,7 @@
   align-items: center;
   justify-content: space-between;
   gap: 12px;
-  margin-bottom: 14px;
+  margin-bottom: 16px;
 }
 
 .devices-section__header h3 {
@@ -19,8 +19,17 @@
   font-size: 18px;
 }
 
-.devices-section__refresh {
-  padding: 7px 12px;
+.devices-section__description {
+  margin: 6px 0 0;
+  color: var(--color-text-secondary, #777);
+  font-size: 13px;
+}
+
+.devices-section__refresh,
+.devices-section__rename,
+.devices-section__delete {
+  flex-shrink: 0;
+  padding: 8px 12px;
   border: 1px solid var(--color-border, #dedede);
   border-radius: 8px;
   background: transparent;
@@ -30,11 +39,23 @@
   cursor: pointer;
 }
 
-.devices-section__refresh:hover {
+.devices-section__refresh:hover,
+.devices-section__rename:hover {
   background: var(--color-surface-hover, #f3f3f3);
 }
 
-.devices-section__refresh:disabled {
+.devices-section__delete {
+  border-color: #d88b8b;
+  color: #c34d4d;
+}
+
+.devices-section__delete:hover {
+  background: #fff0f0;
+}
+
+.devices-section__refresh:disabled,
+.devices-section__rename:disabled,
+.devices-section__delete:disabled {
   opacity: 0.5;
   cursor: not-allowed;
 }
@@ -49,10 +70,14 @@
   display: flex;
   align-items: flex-start;
   justify-content: space-between;
-  gap: 12px;
+  gap: 16px;
   padding: 16px;
   border: 1px solid var(--color-border, #dedede);
   border-radius: 12px;
+}
+
+.devices-section__item--revoked {
+  opacity: 0.65;
 }
 
 .devices-section__info {
@@ -78,32 +103,29 @@
   color: var(--color-text, #222);
 }
 
-.devices-section__current {
+.devices-section__current,
+.devices-section__revoked {
   padding: 3px 7px;
   border-radius: 6px;
   background: var(--color-surface-hover, #f3f3f3);
   font-size: 11px;
 }
 
-.devices-section__delete {
-  flex-shrink: 0;
-  padding: 7px 10px;
-  border: 1px solid #d88b8b;
-  border-radius: 8px;
-  background: transparent;
+.devices-section__revoked {
   color: #c34d4d;
-  font: inherit;
-  font-size: 12px;
-  cursor: pointer;
 }
 
-.devices-section__delete:hover {
-  background: #fff0f0;
+.devices-section__fingerprint {
+  font-family: monospace;
+  font-size: 11px;
+  overflow-wrap: anywhere;
 }
 
-.devices-section__delete:disabled {
-  opacity: 0.5;
-  cursor: not-allowed;
+.devices-section__actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 8px;
 }
 
 .devices-section__message,
@@ -122,12 +144,12 @@
   background: #fff0f0;
 }
 
-@media (max-width: 480px) {
+@media (max-width: 560px) {
   .devices-section__item {
     flex-direction: column;
   }
 
-  .devices-section__delete {
-    align-self: flex-start;
+  .devices-section__actions {
+    justify-content: flex-start;
   }
 }

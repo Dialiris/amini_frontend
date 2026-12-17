@@ -88,3 +88,32 @@
     place-items: center;
   }
 }
+
+
+.devices-page {
+  width: 100%;
+  min-height: 100vh;
+  padding: 32px;
+}
+
+.devices-page__header {
+  max-width: 640px;
+  margin: 0 auto;
+}
+
+.devices-page__header h1 {
+  margin: 0;
+  font-size: 26px;
+}
+
+.devices-page__header p {
+  margin-top: 8px;
+  color: var(--color-text-secondary, #777);
+  font-size: 14px;
+}
+
+@media (max-width: 560px) {
+  .devices-page {
+    padding: 20px 16px;
+  }
+}

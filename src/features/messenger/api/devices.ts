@@ -1,3 +1,4 @@
+
 import { apiClient } from '../../../services/api/http-client'
 import { API_ENDPOINTS } from '../../../services/api/endpoints'
 
@@ -35,23 +36,16 @@ export async function getCurrentDevice(
   expectedDeviceId: string,
 ): Promise<DeviceInfo> {
   const devices = await getDevices(accessToken)
-
-  const currentDevices = devices.filter(
-    (device) => device.current,
-  )
+  const currentDevices = devices.filter((device) => device.current)
 
   if (currentDevices.length !== 1) {
-    throw new Error(
-      'Не удалось однозначно определить текущее устройство',
-    )
+    throw new Error('Не удалось однозначно определить текущее устройство')
   }
 
   const currentDevice = currentDevices[0]
 
   if (currentDevice.device_id !== expectedDeviceId) {
-    throw new Error(
-      'Идентификатор устройства не совпадает с текущей сессией',
-    )
+    throw new Error('Идентификатор устройства не совпадает с текущей сессией')
   }
 
   if (currentDevice.revoked_at !== null) {
@@ -76,12 +70,8 @@ export async function publishDevicePublicKey(
     throw new Error('Некорректный публичный ключ или отпечаток')
   }
 
-  const currentDevice = await getCurrentDevice(
-    accessToken,
-    deviceId,
-  )
+  const currentDevice = await getCurrentDevice(accessToken, deviceId)
 
-  // Ключ уже опубликован: проверяем его, но не публикуем повторно.
   if (currentDevice.pubkey) {
     if (
       currentDevice.pubkey !== publicKey ||
@@ -96,9 +86,7 @@ export async function publishDevicePublicKey(
   }
 
   if (currentDevice.fingerprint) {
-    throw new Error(
-      'Сервер вернул отпечаток без публичного ключа',
-    )
+    throw new Error('Сервер вернул отпечаток без публичного ключа')
   }
 
   const response = await apiClient.post<PublishKeyResponse>(
@@ -108,14 +96,10 @@ export async function publishDevicePublicKey(
   )
 
   if (response.device_id !== deviceId) {
-    throw new Error(
-      'Сервер опубликовал ключ для другого устройства',
-    )
+    throw new Error('Сервер опубликовал ключ для другого устройства')
   }
 
   if (response.fingerprint !== fingerprint) {
-    throw new Error(
-      'Отпечаток ключа от сервера не совпадает с локальным',
-    )
+    throw new Error('Отпечаток ключа от сервера не совпадает с локальным')
   }
 }
