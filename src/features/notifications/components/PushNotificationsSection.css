@@ -1,0 +1,44 @@
+
+.push-settings__control {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 20px;
+  padding: 18px;
+  border: 1px solid var(--color-border);
+  border-radius: 12px;
+}
+
+.push-settings__status {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  min-width: 0;
+}
+
+.push-settings__status strong {
+  font-size: 14px;
+}
+
+.push-settings__status span {
+  color: var(--color-text-secondary);
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+.push-settings__button {
+  flex-shrink: 0;
+  min-height: 40px;
+}
+
+.push-settings__button--secondary {
+  width: auto;
+  margin: 0;
+}
+
+@media (max-width: 600px) {
+  .push-settings__control {
+    align-items: stretch;
+    flex-direction: column;
+  }
+}

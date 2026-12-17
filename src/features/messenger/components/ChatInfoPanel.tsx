@@ -8,6 +8,7 @@ import { getUsers } from '../api/get-users'
 import { addGroupMember } from '../api/add-group-member'
 import { removeGroupMember } from '../api/remove-group-member'
 import { changeGroupMemberRole } from '../api/change-group-member-role'
+import { updateChatNotifications } from '../api/update-chat-notifications'
 
 import type { Chat } from '../types/chat'
 import type { ChatDetails } from '../types/chat-details'
@@ -39,6 +40,17 @@ function ChatInfoPanel({
   const [memberUsernames, setMemberUsernames] = useState<
     Record<string, string>
   >({})
+  const [muteState, setMuteState] = useState<{
+    chatId: string
+    muted: boolean
+  } | null>(null)
+  const [isUpdatingNotifications, setIsUpdatingNotifications] =
+    useState(false)
+
+  const isMuted =
+    muteState?.chatId === chat.id
+      ? muteState.muted
+      : chat.notifications_muted
 
   const loadDetails = useCallback(async () => {
     if (!shouldLoadDetails) return false
@@ -149,6 +161,35 @@ function ChatInfoPanel({
           (member) => member.user_id !== currentUserId,
         )?.user_id
       : null
+
+  async function handleToggleNotifications() {
+    const nextMuted = !isMuted
+
+    setIsUpdatingNotifications(true)
+    setError('')
+
+    try {
+      await updateChatNotifications({
+        chatId: chat.id,
+        muted: nextMuted,
+      })
+
+      setMuteState({
+        chatId: chat.id,
+        muted: nextMuted,
+      })
+
+      window.dispatchEvent(new Event('amini:chats-updated'))
+    } catch (updateError) {
+      setError(
+        updateError instanceof Error
+          ? updateError.message
+          : 'Не удалось изменить настройки уведомлений',
+      )
+    } finally {
+      setIsUpdatingNotifications(false)
+    }
+  }
 
   async function handleSearch(
     event: React.FormEvent<HTMLFormElement>,
@@ -302,6 +343,41 @@ function ChatInfoPanel({
         <p className="chat-info-panel__caption">
           {chat.type === 'group' ? 'Групповой чат' : 'Личный чат'}
         </p>
+
+        <div className="chat-info-panel__section chat-info-panel__notifications">
+          <h4>Уведомления</h4>
+
+          <div className="chat-info-panel__notification-row">
+            <div>
+              <strong>
+                {isMuted ? 'Уведомления отключены' : 'Уведомления включены'}
+              </strong>
+              <p>
+                {isMuted
+                  ? 'Вы не будете получать уведомления об обычных сообщениях этого чата.'
+                  : 'Вы будете получать уведомления о новых сообщениях этого чата.'}
+              </p>
+            </div>
+
+            <button
+              type="button"
+              className="chat-info-panel__notification-toggle"
+              onClick={() => void handleToggleNotifications()}
+              disabled={isUpdatingNotifications}
+              aria-pressed={!isMuted}
+            >
+              {isUpdatingNotifications
+                ? 'Сохранение…'
+                : isMuted
+                  ? 'Включить'
+                  : 'Отключить'}
+            </button>
+          </div>
+
+          <p className="chat-info-panel__notification-hint">
+            Упоминания вас могут приходить даже при отключённых уведомлениях.
+          </p>
+        </div>
 
         {chat.type === 'direct' && peerUser && (
           <div className="chat-info-panel__details">

@@ -1,4 +1,4 @@
-
+import PushNotificationsSection from '../../features/notifications/components/PushNotificationsSection'
 import { useCallback, useEffect, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 
@@ -362,6 +362,8 @@ function SettingsPage() {
         </button>
       </section>
 
+      <PushNotificationsSection />
+      
       <section className="settings-page__section settings-page__backups">
         <div className="settings-page__backups-heading">
           <div>

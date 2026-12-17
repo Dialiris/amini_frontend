@@ -54,6 +54,7 @@ export const API_ENDPOINTS = {
   },
 
   push: {
+    config: '/push/config',
     subscribe: '/push/subscribe',
     unsubscribe: '/push/subscribe',
   },
