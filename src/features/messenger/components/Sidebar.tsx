@@ -111,7 +111,9 @@ function Sidebar({
       }
 
       if (current.length >= 49) {
-        setGroupError('В группе может быть не более 49 дополнительных участников')
+        setGroupError(
+          'В группе может быть не более 49 дополнительных участников',
+        )
         return current
       }
 
@@ -133,7 +135,9 @@ function Sidebar({
     }
 
     if (selectedMemberIds.length > 49) {
-      setGroupError('В группе может быть не более 49 дополнительных участников')
+      setGroupError(
+        'В группе может быть не более 49 дополнительных участников',
+      )
       return
     }
 
@@ -202,6 +206,9 @@ function Sidebar({
     (candidate) => candidate.id !== user?.id,
   )
 
+  const searchPlaceholder =
+    activeTab === 'chats' ? 'Поиск по чатам' : 'Поиск пользователей'
+
   return (
     <div className="sidebar">
       <header className="sidebar__header">
@@ -233,14 +240,10 @@ function Sidebar({
           name="messengerSearch"
           type="search"
           autoComplete="off"
-          placeholder={
-            activeTab === 'chats'
-              ? 'Поиск по чатам'
-              : 'Поиск пользователей'
-          }
+          placeholder={searchPlaceholder}
           value={searchValue}
           onChange={(event) => handleSearch(event.target.value)}
-          aria-label="Поиск"
+          aria-label={searchPlaceholder}
         />
       </div>
 
@@ -268,7 +271,9 @@ function Sidebar({
             selectedChatId={selectedChatId}
             searchQuery={searchValue}
             onSelect={(chatId) => {
-              const selectedChat = chats.find((chat) => chat.id === chatId)
+              const selectedChat = chats.find(
+                (chat) => chat.id === chatId,
+              )
 
               if (selectedChat) {
                 onSelectChat(selectedChat)
@@ -394,7 +399,9 @@ function Sidebar({
                   </p>
                 ) : (
                   selectableUsers.map((candidate) => {
-                    const isSelected = selectedMemberIds.includes(candidate.id)
+                    const isSelected = selectedMemberIds.includes(
+                      candidate.id,
+                    )
 
                     return (
                       <button

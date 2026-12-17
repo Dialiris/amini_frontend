@@ -1,3 +1,4 @@
+
 import {
   useCallback,
   useEffect,
@@ -25,6 +26,8 @@ interface ChatWindowProps {
   recipientUserId: string | null
   peerUser: MessengerUser | null
   onOpenChatInfo: () => void
+  onOpenMessageSearch: () => void
+  selectedMessageId: string | null
   onBack: () => void
 }
 
@@ -76,6 +79,8 @@ function ChatWindow({
   recipientUserId,
   peerUser,
   onOpenChatInfo,
+  onOpenMessageSearch,
+  selectedMessageId,
   onBack,
 }: ChatWindowProps) {
   const { messages, isLoading, error } = useChatMessages(chat.id)
@@ -217,6 +222,24 @@ function ChatWindow({
       active = false
     }
   }, [chat.id, currentUserId, pendingRecipientUserId])
+
+  // Переход к сообщению, выбранному в локальном поиске.
+  useEffect(() => {
+    if (!selectedMessageId || isLoading) return
+
+    const container = messagesContainerRef.current
+
+    if (!container) return
+
+    const target = container.querySelector<HTMLElement>(
+      `[data-message-id="${CSS.escape(selectedMessageId)}"]`,
+    )
+
+    target?.scrollIntoView({
+      behavior: 'smooth',
+      block: 'center',
+    })
+  }, [selectedMessageId, messages, isLoading])
 
   const advanceReadBoundary = useCallback(() => {
     if (
@@ -576,6 +599,29 @@ function ChatWindow({
             {chat.type === 'group' ? 'Группа' : 'Личный чат'}
           </span>
         </div>
+
+        <button
+          type="button"
+          className="chat-window__search-button"
+          onClick={onOpenMessageSearch}
+          aria-label="Поиск по сообщениям"
+          title="Поиск по сообщениям"
+        >
+          <svg
+            viewBox="0 0 24 24"
+            width="22"
+            height="22"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="2"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+            aria-hidden="true"
+          >
+            <circle cx="11" cy="11" r="7" />
+            <path d="m20 20-4-4" />
+          </svg>
+        </button>
       </header>
 
       <div
@@ -604,6 +650,7 @@ function ChatWindow({
 
         {messages.map((message) => {
           const isOwn = message.sender_id === currentUserId
+          const isSearchTarget = message.id === selectedMessageId
           const messageText =
             message.decryptedText ??
             (message.decryptionStatus === 'unavailable'
@@ -616,10 +663,15 @@ function ChatWindow({
             <article
               key={message.id}
               data-seq={message.seq}
+              data-message-id={message.id}
               className={`chat-window__message ${
                 isOwn
                   ? 'chat-window__message--own'
                   : 'chat-window__message--incoming'
+              } ${
+                isSearchTarget
+                  ? 'chat-window__message--search-target'
+                  : ''
               }`}
             >
               {message.type === 'file' ? (

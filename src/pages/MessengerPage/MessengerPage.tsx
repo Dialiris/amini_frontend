@@ -1,8 +1,10 @@
 
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 
 import { getCurrentSession } from '../../features/auth/model/session'
 import { getChats } from '../../features/messenger/api/get-chats'
+import { getChatDetails } from '../../features/messenger/api/get-chat-details'
+import { getUsers } from '../../features/messenger/api/get-users'
 
 import type { Chat } from '../../features/messenger/types/chat'
 import type { MessengerUser } from '../../features/messenger/types/user'
@@ -12,6 +14,7 @@ import Sidebar from '../../features/messenger/components/Sidebar'
 import UserProfile from '../../features/messenger/components/UserProfile'
 import ChatInfoPanel from '../../features/messenger/components/ChatInfoPanel'
 import ChatWindow from '../../features/messenger/components/ChatWindow'
+import LocalMessageSearch from '../../features/messenger/components/LocalMessageSearch'
 
 import './MessengerPage.css'
 
@@ -43,9 +46,85 @@ function MessengerPage() {
   const [recipientUserId, setRecipientUserId] = useState<string | null>(null)
   const [isMyProfileOpen, setIsMyProfileOpen] = useState(false)
   const [isChatInfoOpen, setIsChatInfoOpen] = useState(false)
+  const [isMessageSearchOpen, setIsMessageSearchOpen] = useState(false)
+  const [selectedMessageId, setSelectedMessageId] = useState<string | null>(null)
   const [selectionError, setSelectionError] = useState('')
+  const [senderNames, setSenderNames] = useState<Record<string, string>>({})
 
   const currentUser = getCurrentSession()?.user
+
+  useEffect(() => {
+    if (!isMessageSearchOpen || !selectedChat) {
+      return
+    }
+
+    const chatId = selectedChat.id
+    let active = true
+
+    async function loadSenderNames() {
+      const names: Record<string, string> = {}
+      const currentUser = getCurrentSession()?.user
+
+      if (currentUser?.id && currentUser.username) {
+        names[currentUser.id] = currentUser.username
+      }
+
+      if (chatPeer?.id && chatPeer.username) {
+        names[chatPeer.id] = chatPeer.username
+      }
+
+      try {
+        const details = await getChatDetails(chatId)
+
+        if (!active) return
+
+        const missingIds = new Set(
+          details.members
+            .map((member) => member.user_id)
+            .filter((id) => !names[id]),
+        )
+
+        let cursor: string | null = null
+
+        while (missingIds.size > 0) {
+          const response = await getUsers({
+            limit: 50,
+            ...(cursor ? { cursor } : {}),
+          })
+
+          if (!active) return
+
+          for (const user of response.items) {
+            if (missingIds.has(user.id)) {
+              names[user.id] = user.username
+              missingIds.delete(user.id)
+            }
+          }
+
+          cursor = response.next_cursor
+
+          if (!cursor) break
+        }
+      } catch (error) {
+        console.error('Не удалось загрузить имена участников чата:', error)
+      }
+
+      if (active) {
+        setSenderNames(names)
+      }
+    }
+
+    void loadSenderNames()
+
+    return () => {
+      active = false
+    }
+  }, [isMessageSearchOpen, selectedChat, chatPeer])
+
+  function closeMessageSearch() {
+    setIsMessageSearchOpen(false)
+    setSelectedMessageId(null)
+  }
 
   function handleSelectChat(chat: Chat) {
     setSelectedChat(chat)
@@ -54,6 +133,7 @@ function MessengerPage() {
     setSelectedUser(null)
     setIsMyProfileOpen(false)
     setIsChatInfoOpen(false)
+    closeMessageSearch()
     setSelectionError('')
   }
 
@@ -64,6 +144,7 @@ function MessengerPage() {
     setSelectedUser(null)
     setIsMyProfileOpen(false)
     setIsChatInfoOpen(false)
+    closeMessageSearch()
 
     try {
       const chatId = await getDirectChatId(currentUser.id, user.id)
@@ -96,9 +177,23 @@ function MessengerPage() {
   }
 
   function handleOpenChatInfo() {
+    closeMessageSearch()
     setIsMyProfileOpen(false)
     setSelectedUser(null)
     setIsChatInfoOpen(true)
+  }
+
+  function handleOpenMessageSearch() {
+    setIsMyProfileOpen(false)
+    setSelectedUser(null)
+    setIsChatInfoOpen(false)
+    setSelectedMessageId(null)
+    setIsMessageSearchOpen(true)
+  }
+
+  function handleSelectMessage(messageId: string) {
+    setSelectedMessageId(messageId)
+    setIsMessageSearchOpen(false)
   }
 
   function handleOpenMyProfile() {
@@ -107,6 +202,7 @@ function MessengerPage() {
     setRecipientUserId(null)
     setSelectedUser(null)
     setIsChatInfoOpen(false)
+    closeMessageSearch()
     setIsMyProfileOpen(true)
   }
 
@@ -114,6 +210,7 @@ function MessengerPage() {
     setSelectedUser(null)
     setIsMyProfileOpen(false)
     setIsChatInfoOpen(false)
+    closeMessageSearch()
   }
 
   function handleBack() {
@@ -123,6 +220,7 @@ function MessengerPage() {
     setSelectedUser(null)
     setIsMyProfileOpen(false)
     setIsChatInfoOpen(false)
+    closeMessageSearch()
     setSelectionError('')
   }
 
@@ -131,9 +229,14 @@ function MessengerPage() {
       ? { ...currentUser, online: true }
       : selectedUser
 
+  const isRightPanelOpen =
+    Boolean(profileUser) ||
+    isChatInfoOpen ||
+    isMessageSearchOpen
+
   return (
     <MessengerLayout
-      isProfileOpen={Boolean(profileUser) || isChatInfoOpen}
+      isProfileOpen={isRightPanelOpen}
       isChatOpen={Boolean(selectedChat)}
       sidebar={
         <Sidebar
@@ -148,7 +251,14 @@ function MessengerPage() {
         />
       }
       profile={
-        isChatInfoOpen && selectedChat ? (
+        isMessageSearchOpen && selectedChat ? (
+          <LocalMessageSearch
+            chatId={selectedChat.id}
+            senderNames={senderNames}
+            onClose={closeMessageSearch}
+            onSelectMessage={handleSelectMessage}
+          />
+        ) : isChatInfoOpen && selectedChat ? (
           <ChatInfoPanel
             chat={selectedChat}
             peerUser={chatPeer}
@@ -174,6 +284,8 @@ function MessengerPage() {
           recipientUserId={recipientUserId}
           peerUser={chatPeer}
           onOpenChatInfo={handleOpenChatInfo}
+          onOpenMessageSearch={handleOpenMessageSearch}
+          selectedMessageId={selectedMessageId}
           onBack={handleBack}
         />
       ) : (

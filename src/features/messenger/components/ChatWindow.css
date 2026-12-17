@@ -1,3 +1,4 @@
+
 .chat-window {
   display: flex;
   flex-direction: column;
@@ -304,5 +305,63 @@
   .chat-window__composer .chat-window__attach,
   .chat-window__composer > button[type='submit'] {
     flex: 1;
+  }
+}
+
+/* Локальный поиск сообщений */
+
+.chat-window__search-button {
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+  width: 44px;
+  height: 44px;
+  margin-left: auto;
+  border: 1px solid transparent;
+  border-radius: var(--border-radius-md);
+  background: transparent;
+  color: var(--color-text-secondary);
+  cursor: pointer;
+  transition:
+    background 0.15s ease,
+    color 0.15s ease;
+}
+
+.chat-window__search-button:hover {
+  background: var(--color-surface-secondary);
+  color: var(--color-text-primary);
+}
+
+.chat-window__message--search-target {
+  animation: chat-message-search-highlight 2.5s ease-out;
+  outline: 2px solid var(--color-primary);
+  outline-offset: 2px;
+}
+
+@keyframes chat-message-search-highlight {
+  0% {
+    background-color: var(--color-primary);
+    color: white;
+  }
+
+  100% {
+    background-color: var(--color-surface);
+    color: var(--color-text-primary);
+  }
+}
+
+.chat-window__message--own.chat-window__message--search-target {
+  animation-name: chat-message-search-highlight-own;
+}
+
+@keyframes chat-message-search-highlight-own {
+  0% {
+    background-color: var(--color-primary);
+    color: white;
+  }
+
+  100% {
+    background-color: var(--color-surface-secondary);
+    color: var(--color-text-primary);
   }
 }

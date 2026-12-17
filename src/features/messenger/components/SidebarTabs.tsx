@@ -1,7 +1,11 @@
+
 import './SidebarTabs.css'
+
+type SidebarTab = 'chats' | 'users'
+
 interface SidebarTabsProps {
-  activeTab: 'chats' | 'users'
-  onTabChange: (tab: 'chats' | 'users') => void
+  activeTab: SidebarTab
+  onTabChange: (tab: SidebarTab) => void
 }
 
 function SidebarTabs({
