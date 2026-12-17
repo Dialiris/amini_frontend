@@ -216,7 +216,7 @@ async function enrichChatsWithPeerNames(
 }
 
 export function useMessengerData(): MessengerData {
-  const [chats, setChats] = useState<Chat[]>([])
+  const [chats, setChatsState] = useState<Chat[]>([])
   const [users, setUsers] = useState<MessengerUser[]>([])
   const [isLoadingChats, setIsLoadingChats] = useState(true)
   const [isLoadingUsers, setIsLoadingUsers] = useState(true)
@@ -225,6 +225,12 @@ export function useMessengerData(): MessengerData {
 
   const searchRequestId = useRef(0)
   const onlineUserIds = useRef<Set<string>>(new Set())
+  const chatsRef = useRef<Chat[]>([])
+
+  const setChats = useCallback((nextChats: Chat[]) => {
+    chatsRef.current = nextChats
+    setChatsState(nextChats)
+  }, [])
 
   const searchUsers = useCallback(async (query: string) => {
     const requestId = ++searchRequestId.current
@@ -302,13 +308,13 @@ export function useMessengerData(): MessengerData {
         throw new Error('Некорректное событие unread_update')
       }
 
-      setChats((currentChats) =>
-        currentChats.map((chat) =>
-          chat.id === update.chat_id
-            ? { ...chat, unread_count: update.count }
-            : chat,
-        ),
+      const updatedChats = chatsRef.current.map((chat) =>
+        chat.id === update.chat_id
+          ? { ...chat, unread_count: update.count }
+          : chat,
       )
+
+      setChats(updatedChats)
     }
 
     async function applyGroupUpdated(): Promise<void> {
@@ -327,6 +333,37 @@ export function useMessengerData(): MessengerData {
       }
     }
 
+    /**
+     * Обрабатывает входящее сообщение.
+     *
+     * Если сообщение относится к ещё неизвестному чату,
+     * запрашивает обновление списка чатов.
+     */
+    async function applyIncomingMessage(payload: unknown): Promise<void> {
+      await processIncomingMessage(payload)
+
+      if (
+        !payload ||
+        typeof payload !== 'object' ||
+        !('chat_id' in payload) ||
+        typeof payload.chat_id !== 'string'
+      ) {
+        return
+      }
+
+      const chatId = payload.chat_id
+
+      const chatAlreadyExists = chatsRef.current.some(
+        (chat) => chat.id === chatId,
+      )
+
+      if (!chatAlreadyExists) {
+        window.dispatchEvent(
+          new CustomEvent('amini:chats-updated'),
+        )
+      }
+    }
+
     const syncHandlers = {
       unread_update: async (event: StoredSyncEvent) => {
         applyUnreadUpdate(event.payload)
@@ -335,10 +372,10 @@ export function useMessengerData(): MessengerData {
         await applyGroupUpdated()
       },
       message: async (event: StoredSyncEvent) => {
-        await processIncomingMessage(event.payload)
+        await applyIncomingMessage(event.payload)
       },
       message_sync: async (event: StoredSyncEvent) => {
-        await processIncomingMessage(event.payload)
+        await applyIncomingMessage(event.payload)
       },
       status_update: async (event: StoredSyncEvent) => {
         await applyStatusUpdate(event.payload)
@@ -439,7 +476,7 @@ export function useMessengerData(): MessengerData {
         customEvent.detail.type === 'message' ||
         customEvent.detail.type === 'message_sync'
       ) {
-        void processIncomingMessage(customEvent.detail.payload).catch((error) => {
+        void applyIncomingMessage(customEvent.detail.payload).catch((error) => {
           console.error('Ошибка обработки входящего сообщения:', error)
         })
       }
@@ -486,7 +523,7 @@ export function useMessengerData(): MessengerData {
       window.removeEventListener('amini:sync-ready', handleSyncReady)
       window.removeEventListener('amini:chats-updated', handleChatsUpdated)
     }
-  }, [searchUsers])
+  }, [searchUsers, setChats])
 
   return {
     chats,

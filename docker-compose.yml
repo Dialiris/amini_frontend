@@ -1,0 +1,53 @@
+
+services:
+  frontend:
+    build:
+      context: ../amini_frontend
+      dockerfile: Dockerfile
+      args:
+        VITE_API_URL: ${VITE_API_URL:-http://localhost:8000}
+
+    image: amini-frontend:local
+    container_name: amini-frontend
+    restart: unless-stopped
+
+    ports:
+      - "127.0.0.1:${FRONTEND_PORT:-3000}:8080"
+
+    environment:
+      CSP_CONNECT_SRC: ${CSP_CONNECT_SRC:-http://localhost:8000 ws://localhost:8000}
+
+    networks:
+      - amini
+
+    read_only: true
+
+    tmpfs:
+      - /tmp
+      - /var/cache/nginx
+      - /var/run
+      - /etc/nginx/conf.d
+
+    cap_drop:
+      - ALL
+    
+    cap_add:
+      - CHOWN
+      - SETGID
+      - SETUID
+
+    security_opt:
+      - no-new-privileges:true
+
+    healthcheck:
+      test:
+        - CMD-SHELL
+        - wget -q -O /dev/null http://127.0.0.1:8080/healthz || exit 1
+      interval: 10s
+      timeout: 3s
+      retries: 5
+      start_period: 5s
+
+networks:
+  amini:
+    driver: bridge
