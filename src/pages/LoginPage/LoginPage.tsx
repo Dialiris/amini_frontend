@@ -6,6 +6,8 @@ import { loginUser } from '../../features/auth/api/login'
 import { useAuth } from '../../app/providers/auth-context'
 import { ApiError } from '../../services/api/api-error'
 
+import './LoginPage.css'
+
 function LoginPage() {
   const navigate = useNavigate()
   const location = useLocation()
@@ -48,11 +50,7 @@ function LoginPage() {
           throw requestError
         }
 
-        response = await loginUser(
-          normalizedUsername,
-          password,
-          true,
-        )
+        response = await loginUser(normalizedUsername, password, true)
       }
 
       authenticate({
@@ -68,29 +66,18 @@ function LoginPage() {
           case 'INVALID_CREDENTIALS':
             setError('Неверное имя пользователя или пароль')
             break
-
           case 'TOKEN_INVALID':
-            setError(
-              'Не удалось зарегистрировать устройство. Попробуйте ещё раз.',
-            )
+            setError('Не удалось зарегистрировать устройство. Попробуйте ещё раз.')
             break
-
           case 'DEVICE_LIMIT_EXCEEDED':
-            setError(
-              'Достигнут лимит устройств. Необходимо проверить список устройств.',
-            )
+            setError('Достигнут лимит устройств. Необходимо проверить список устройств.')
             break
-
           case 'ACCOUNT_BLOCKED':
             setError('Аккаунт заблокирован')
             break
-
           case 'RATE_LIMITED':
-            setError(
-              'Слишком много попыток входа. Попробуйте позже.',
-            )
+            setError('Слишком много попыток входа. Попробуйте позже.')
             break
-
           default:
             setError(requestError.message)
         }
@@ -105,52 +92,62 @@ function LoginPage() {
   }
 
   return (
-    <main>
-      <h1>Вход в Amini</h1>
+    <main className="auth-page">
+      <section className="auth-card">
+        <header className="auth-brand">
+          <div className="auth-logo">A</div>
+          <h1>Добро пожаловать</h1>
+          <p className="auth-subtitle">Войдите в свой аккаунт Amini</p>
+        </header>
 
-      {successMessage && (
-        <p role="status">{successMessage}</p>
-      )}
+        {successMessage && (
+          <p className="auth-success" role="status">
+            {successMessage}
+          </p>
+        )}
 
-      <form onSubmit={handleSubmit} noValidate>
-        <div>
-          <label htmlFor="username">Имя пользователя</label>
-          <input
-            id="username"
-            name="username"
-            type="text"
-            autoComplete="username"
-            value={username}
-            onChange={(event) => setUsername(event.target.value)}
-            disabled={isLoading}
-            required
-          />
-        </div>
+        <form className="auth-form" onSubmit={handleSubmit} noValidate>
+          <div className="auth-field">
+            <label htmlFor="username">Имя пользователя</label>
+            <input
+              id="username"
+              name="username"
+              type="text"
+              autoComplete="username"
+              placeholder="Введите имя пользователя"
+              value={username}
+              onChange={(event) => setUsername(event.target.value)}
+              disabled={isLoading}
+              required
+            />
+          </div>
 
-        <div>
-          <label htmlFor="password">Пароль</label>
-          <input
-            id="password"
-            name="password"
-            type="password"
-            autoComplete="current-password"
-            value={password}
-            onChange={(event) => setPassword(event.target.value)}
-            disabled={isLoading}
-            required
-          />
-        </div>
+          <div className="auth-field">
+            <label htmlFor="password">Пароль</label>
+            <input
+              id="password"
+              name="password"
+              type="password"
+              autoComplete="current-password"
+              placeholder="Введите пароль"
+              value={password}
+              onChange={(event) => setPassword(event.target.value)}
+              disabled={isLoading}
+              required
+            />
+          </div>
 
-        {error && <p role="alert">{error}</p>}
+          {error && <p className="auth-error" role="alert">{error}</p>}
 
-        <button type="submit" disabled={isLoading}>
-          {isLoading ? 'Входим...' : 'Войти'}
-        </button>
-      </form>
+          <button className="auth-submit" type="submit" disabled={isLoading}>
+            {isLoading ? 'Входим...' : 'Войти'}
+          </button>
+        </form>
 
-      <p>
-        Нет аккаунта? <Link to="/register">Зарегистрироваться</Link>
-      </p>
+        <p className="auth-footer">
+          Нет аккаунта? <Link to="/register">Зарегистрироваться</Link>
+        </p>
+      </section>
     </main>
   )
 }
