@@ -1,4 +1,3 @@
-
 # Amini Frontend — развертывание
 
 ## Архитектура
@@ -19,9 +18,9 @@ Frontend собирается на этапе Docker build, а Nginx разда�
 | FRONTEND_PORT | 3000 | Порт frontend на хосте |
 | CSP_CONNECT_SRC | http://localhost:8000 ws://localhost:8000 | Разрешённые CSP-соединения |
 
-VITE_API_URL — переменная времени сборки. После изменения необходимо пересобрать frontend.
+`VITE_API_URL` — переменная времени сборки. После изменения необходимо пересобрать frontend.
 
-CSP_CONNECT_SRC задаётся при запуске Nginx.
+`CSP_CONNECT_SRC` задаётся при запуске Nginx.
 
 ## Локальный запуск
 
@@ -97,11 +96,11 @@ Backend продолжает использовать собственные н�
 Для production необходимо:
 
 1. Настроить HTTPS на внешнем reverse proxy или балансировщике.
-2. Указать публичный HTTPS URL backend в VITE_API_URL.
-3. Указать соответствующие HTTPS и WSS адреса в CSP_CONNECT_SRC.
-4. Добавить frontend HTTPS-origin в ALLOWED_ORIGINS backend.
-5. Установить COOKIE_SECURE=true.
-6. Использовать APP_ENV=production и уникальный JWT_SECRET.
+2. Указать публичный HTTPS URL backend в `VITE_API_URL`.
+3. Указать соответствующие HTTPS и WSS адреса в `CSP_CONNECT_SRC`.
+4. Добавить frontend HTTPS-origin в `ALLOWED_ORIGINS` backend.
+5. Установить `COOKIE_SECURE=true`.
+6. Использовать `APP_ENV=production` и уникальный `JWT_SECRET`.
 7. Не использовать development-секреты и пароли.
 
-При изменении VITE_API_URL frontend необходимо пересобрать.
+При изменении `VITE_API_URL` frontend необходимо пересобрать.
